@@ -3,18 +3,37 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PDF Reader</title>
+  <title>PDF Rider</title>
   <!-- Applies the saved theme before the first paint (see src/theme.ts) -->
   <script src="/theme-boot.js"></script>
   <link rel="stylesheet" href="/src/styles/app.css" />
 </head>
 <body>
-  <div id="app">
-    <div id="toolbar-container">
-      <div id="menubar-row"></div>
-      <div id="context-toolbar"></div>
-    </div>
-    <div id="viewer-scroll"></div>
+  <div id="app" class="window no-rail">
+    <!-- Custom title bar: the window has no native decorations (tauri.conf.json).
+         Elements marked data-tauri-drag-region drag the window and maximize it on double-click. -->
+    <header id="titlebar" class="titlebar" data-tauri-drag-region>
+      <div class="tb-brand" data-tauri-drag-region>
+        <span class="logo-mark"><svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="15" fill="#B3133D"/><g transform="rotate(-8 32 34)"><path d="M23 13h14l9 9v26a3 3 0 0 1-3 3H23a3 3 0 0 1-3-3V16a3 3 0 0 1 3-3Z" fill="#fff"/><path d="M37 13v6a3 3 0 0 0 3 3h6Z" fill="#F7B6C4"/><path d="M26 32h13M26 38h9" stroke="#B3133D" stroke-width="3.2" stroke-linecap="round"/></g><path d="M8 40h8M5 47h10" stroke="#fff" stroke-width="3.2" stroke-linecap="round" opacity=".85"/></svg></span>
+        <span class="tb-name" data-tauri-drag-region>PDF Rider</span>
+      </div>
+      <div id="menubar-row" class="menus" aria-label="Application menu" data-i18n-aria="appMenu"></div>
+      <div id="docname" class="docname" data-tauri-drag-region></div>
+      <div class="caption">
+        <button type="button" id="caption-min" class="caption-btn" aria-label="Minimize" title="Minimize"></button>
+        <button type="button" id="caption-max" class="caption-btn" aria-label="Maximize" title="Maximize" data-state="normal"></button>
+        <button type="button" id="caption-close" class="caption-btn caption-close" aria-label="Close" title="Close"></button>
+      </div>
+    </header>
+    <nav id="rail" class="rail" aria-label="Tools" data-i18n-aria="railTools"></nav>
+    <main id="work" class="work">
+      <div id="doc-column" class="doc-column">
+        <div id="context-toolbar" class="ctxbar"></div>
+        <div id="viewer-area" class="viewer-area">
+          <div id="viewer-scroll"></div>
+          <div id="page-flag" class="pageflag" hidden></div>
+        </div>
+      </div>
     <div id="welcome-screen">
       <div class="welcome-inner">
         <div class="welcome-logo" aria-hidden="true">
@@ -114,6 +133,7 @@
         </div>
       </div>
     </div>
+    </main>
   </div>
   <!-- Signature modal (hidden by default) -->
   <div id="signature-modal" class="modal-backdrop hidden">

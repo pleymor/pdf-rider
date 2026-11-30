@@ -1,3 +1,12 @@
+// Title-bar menus and the context bar (direction C).
+//
+// Menus: File, Edit, View, Pages, built from MENUS (menus.ts) into the title
+// bar, with the same entries, shortcut hints and keyboard handling as before,
+// plus menubar ARIA roles.
+// Context bar: page navigation, zoom, fit, rotate, undo/redo, Save as… and
+// Save in read mode; in annotate mode, the tools (with an explicit Select),
+// colour presets, the text or shape style controls, Done and Save.
+
 import {
   defaultToolState,
   hexToRgb,
@@ -8,70 +17,32 @@ import {
   CSS_UNITS,
 } from "./models";
 import type { Translations } from "./i18n";
+import { MENUS, type ToolbarEvent } from "./menus";
+import { RIDER_EN } from "./i18n-rider";
 import {
-  ICON_PAGE_UP,
-  ICON_PAGE_DOWN,
-  ICON_ZOOM_OUT,
-  ICON_ZOOM_IN,
-  ICON_EDITOR_FREE_TEXT,
-  ICON_EDITOR_SIGNATURE,
-  ICON_RECT,
-  ICON_CIRCLE,
-  ICON_ALIGN_LEFT,
-  ICON_ALIGN_CENTER,
-  ICON_ALIGN_RIGHT,
-  ICON_FIT_WIDTH,
-  ICON_FIT_HEIGHT,
-  ICON_SLIDESHOW,
+  ICON_PAGE_UP, ICON_PAGE_DOWN, ICON_ZOOM_OUT, ICON_ZOOM_IN, ICON_EDITOR_FREE_TEXT,
+  ICON_RECT, ICON_CIRCLE, ICON_ALIGN_LEFT, ICON_ALIGN_CENTER, ICON_ALIGN_RIGHT,
+  ICON_FIT_WIDTH, ICON_FIT_HEIGHT, ICON_ROTATE_CW,
+  ICON_C_UNDO, ICON_C_REDO, ICON_C_SAVE, ICON_C_POINTER, ICON_C_BOLD, ICON_C_ITALIC,
+  ICON_C_UNDERLINE, ICON_C_LAYER_UP, ICON_C_LAYER_DOWN, ICON_C_CHECK, ICON_C_STROKE_WIDTH,
 } from "./icons";
 
-type ToolbarEvent =
-  | { type: "open" }
-  | { type: "save" }
-  | { type: "save-as" }
-  | { type: "compress" }
-  | { type: "rotate" }
-  | { type: "zoom-in" }
-  | { type: "zoom-out" }
-  | { type: "zoom-set"; scale: number }
-  | { type: "fit-width" }
-  | { type: "fit-height" }
-  | { type: "page-prev" }
-  | { type: "page-next" }
-  | { type: "page-goto"; page: number }
-  | { type: "tool-change"; tool: ToolKind }
-  | { type: "style-change"; style: ActiveToolState }
-  | { type: "layer-change"; dir: "front" | "back" }
-  | { type: "signature" }
-  | { type: "pages" }
-  | { type: "split" }
-  | { type: "merge" }
-  | { type: "print" }
-  | { type: "slideshow"; from: "first" | "current" }
-  | { type: "settings" }
-  | { type: "undo" }
-  | { type: "redo" };
-
+export type { ToolbarEvent } from "./menus";
 type EventHandler = (e: ToolbarEvent) => void;
 
-interface MenuItemDef {
-  label: keyof Translations;
-  shortcut?: string;
-  action: () => void;
-  requiresDoc?: boolean;
-}
-
-interface MenuDef {
-  id: string;
-  label: keyof Translations;
-  items: (MenuItemDef | null)[]; // null = separator
-}
+/** Colour presets of annotate mode: [hex, translation key of its name]. */
+export const COLOR_PRESETS: readonly [string, keyof Translations][] = [
+  ["#b3133d", "colorCrimson"],
+  ["#000000", "colorBlack"],
+  ["#1f6fd1", "colorBlue"],
+  ["#1e8a4c", "colorGreen"],
+  ["#f2c200", "colorYellow"],
+];
 
 export class Toolbar {
   private state: ActiveToolState = defaultToolState();
   private handlers: EventHandler[] = [];
 
-  private el: HTMLElement;
   private menuBarEl: HTMLElement;
   private contextEl: HTMLElement;
 
@@ -81,9 +52,9 @@ export class Toolbar {
   private menuButtons = new Map<string, HTMLButtonElement>();
   private docMenuEntries: HTMLButtonElement[] = [];
 
-  // Context toolbar elements
-  private annotationSection!: HTMLElement;
-  private modeBtn!: HTMLButtonElement;
+  // Context bar
+  private readSection!: HTMLElement;
+  private annotateSection!: HTMLElement;
   private isAnnotationMode = false;
   private pageInput!: HTMLInputElement;
   private pageTotal!: HTMLSpanElement;
@@ -93,26 +64,31 @@ export class Toolbar {
   private fitHeightBtn!: HTMLButtonElement;
   private _lastScale = CSS_UNITS;
   private toolBtns: Partial<Record<ToolKind, HTMLButtonElement>> = {};
+  private undoBtns: HTMLButtonElement[] = [];
+  private redoBtns: HTMLButtonElement[] = [];
+  private saveBtns: HTMLButtonElement[] = [];
+  private dirty = false;
+  private t: Partial<Translations> = {};
 
   private _i18nText  = new Map<HTMLElement, keyof Translations>();
   private _i18nTitle = new Map<HTMLElement, keyof Translations>();
 
-  // Text style section
-  private textStyleSection!: HTMLElement;
+  // Style controls (annotate mode)
+  private colorGroup!: HTMLElement;
   private colorPicker!: HTMLInputElement;
+  private presetBtns: HTMLButtonElement[] = [];
+  private textStyleSection!: HTMLElement;
   private sizeInput!: HTMLInputElement;
   private boldBtn!: HTMLButtonElement;
   private italicBtn!: HTMLButtonElement;
   private underlineBtn!: HTMLButtonElement;
   private alignBtns: HTMLButtonElement[] = [];
-
-  // Shape style section
   private shapeStyleSection!: HTMLElement;
-  private shapeColorPicker!: HTMLInputElement;
   private shapeStrokeInput!: HTMLInputElement;
+  private textVisible = false;
+  private shapeVisible = false;
 
   constructor() {
-    this.el = document.getElementById("toolbar-container")!;
     this.menuBarEl = document.getElementById("menubar-row")!;
     this.contextEl = document.getElementById("context-toolbar")!;
     this.buildMenuBar();
@@ -125,8 +101,20 @@ export class Toolbar {
   }
 
   applyTranslations(t: Translations): void {
-    this._i18nText.forEach((key, el)  => { const v = t[key]; if (v !== undefined) el.textContent = v; });
-    this._i18nTitle.forEach((key, el) => { const v = t[key]; if (v !== undefined) el.title = v; });
+    this.t = t;
+    this._i18nText.forEach((key, el)  => { const v = t[key]; if (typeof v === "string") el.textContent = v; });
+    this._i18nTitle.forEach((key, el) => {
+      const v = t[key];
+      if (typeof v !== "string") return;
+      el.title = v;
+      // Icon-only controls are named by their tooltip.
+      if (!el.textContent?.trim() || el.tagName === "INPUT") el.setAttribute("aria-label", v);
+    });
+    COLOR_PRESETS.forEach(([, key], i) => {
+      const v = t[key];
+      if (typeof v === "string") { this.presetBtns[i].title = v; this.presetBtns[i].setAttribute("aria-label", v); }
+    });
+    this.renderSave();
   }
 
   private reg(el: HTMLElement, text?: keyof Translations, title?: keyof Translations): void {
@@ -146,15 +134,21 @@ export class Toolbar {
   }
 
   updateFitMode(mode: "none" | "fit-width" | "fit-height"): void {
-    this.fitWidthBtn.classList.toggle("active", mode === "fit-width");
-    this.fitHeightBtn.classList.toggle("active", mode === "fit-height");
+    this.setPressed(this.fitWidthBtn, mode === "fit-width");
+    this.setPressed(this.fitHeightBtn, mode === "fit-height");
   }
 
   updatePageInfo(current: number, total: number): void {
-    if (this.pageInput) this.pageInput.value = String(current);
+    if (this.pageInput) { this.pageInput.value = String(current); this.pageInput.max = String(total); }
     if (this.pageTotal) this.pageTotal.textContent = `/ ${total}`;
     if (this.pageNavSection) {
       this.pageNavSection.style.display = total >= 2 ? "flex" : "none";
+    }
+    const flag = document.getElementById("page-flag");
+    if (flag) {
+      const tmpl = this.t.pageFlag ?? "Page {n} of {total}";
+      flag.textContent = tmpl.replace("{n}", String(current)).replace("{total}", String(total));
+      flag.hidden = total < 1;
     }
   }
 
@@ -164,6 +158,19 @@ export class Toolbar {
       btn.disabled = !loaded;
     }
   }
+
+  /** Shows ● on Save while there are unsaved changes. */
+  setDirty(dirty: boolean): void {
+    this.dirty = dirty;
+    this.renderSave();
+  }
+
+  setHistoryState(canUndo: boolean, canRedo: boolean): void {
+    this.undoBtns.forEach(b => { b.disabled = !canUndo; });
+    this.redoBtns.forEach(b => { b.disabled = !canRedo; });
+  }
+
+  get annotationMode(): boolean { return this.isAnnotationMode; }
 
   getStyle(): ActiveToolState {
     return { ...this.state };
@@ -177,149 +184,168 @@ export class Toolbar {
     this.state.underline = state.underline;
     this.state.alignment = state.alignment;
 
-    this.colorPicker.value = rgbToHex(state.color);
-    this.sizeInput.value   = String(state.fontSize);
-    this.boldBtn.classList.toggle("active",      state.bold);
-    this.italicBtn.classList.toggle("active",    state.italic);
-    this.underlineBtn.classList.toggle("active", state.underline);
-    this.alignBtns.forEach(b => b.classList.toggle("active", b.dataset["align"] === state.alignment));
+    this.sizeInput.value = String(state.fontSize);
+    this.setPressed(this.boldBtn, state.bold);
+    this.setPressed(this.italicBtn, state.italic);
+    this.setPressed(this.underlineBtn, state.underline);
+    this.alignBtns.forEach(b => this.setPressed(b, b.dataset["align"] === state.alignment));
 
+    this.textVisible = true;
     this.textStyleSection.style.display = "flex";
+    this.refreshColor();
   }
 
   hideTextStyles(): void {
+    this.textVisible = false;
     this.textStyleSection.style.display = "none";
+    this.refreshColor();
   }
 
   showShapeStyles(state: Pick<ActiveToolState, "color" | "strokeWidth">): void {
     this.state.color       = { ...state.color };
     this.state.strokeWidth = state.strokeWidth;
-
-    this.shapeColorPicker.value = rgbToHex(state.color);
     this.shapeStrokeInput.value = String(state.strokeWidth);
-
+    this.shapeVisible = true;
     this.shapeStyleSection.style.display = "flex";
+    this.refreshColor();
   }
 
   hideShapeStyles(): void {
+    this.shapeVisible = false;
     this.shapeStyleSection.style.display = "none";
+    this.refreshColor();
   }
+
+  /** Enters or leaves annotate mode (the rail's Read and Annotate tools, Done). */
+  setAnnotationMode(on: boolean): void {
+    if (on === this.isAnnotationMode) return;
+    this.isAnnotationMode = on;
+    this.contextEl.dataset["mode"] = on ? "annotate" : "read";
+    this.readSection.style.display = on ? "none" : "flex";
+    this.annotateSection.style.display = on ? "flex" : "none";
+    if (!on) {
+      this.clearActiveTool();
+      this.hideTextStyles();
+      this.hideShapeStyles();
+    } else {
+      this.markTool(this.state.tool);
+    }
+  }
+
+  // ── Small builders ──────────────────────────────────────────────────────────
 
   private sep(): HTMLElement {
     const d = document.createElement("div");
-    d.className = "toolbar-sep";
+    d.className = "vsep";
+    d.setAttribute("role", "separator");
+    d.setAttribute("aria-orientation", "vertical");
     return d;
   }
 
-  private btn(label: string, title: string, cls = "btn"): HTMLButtonElement {
+  private spacer(): HTMLElement {
+    const d = document.createElement("div");
+    d.className = "ctx-spacer";
+    return d;
+  }
+
+  private group(cls: string): HTMLElement {
+    const d = document.createElement("div");
+    d.className = cls;
+    return d;
+  }
+
+  private iconBtn(icon: string, title: string, ttKey?: keyof Translations): HTMLButtonElement {
     const b = document.createElement("button");
-    b.className = cls;
-    b.innerHTML = label;
+    b.type = "button";
+    b.className = "ib";
+    b.innerHTML = icon;
     b.title = title;
+    b.setAttribute("aria-label", title);
+    this.reg(b, undefined, ttKey);
     return b;
+  }
+
+  private textBtn(cls: string, icon: string, label: string, key: keyof Translations): HTMLButtonElement {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = cls;
+    b.innerHTML = icon;
+    const span = document.createElement("span");
+    span.textContent = label;
+    this.reg(span, key);
+    b.append(span);
+    return b;
+  }
+
+  private setPressed(b: HTMLButtonElement, on: boolean): void {
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
   }
 
   // ── Menu Bar ────────────────────────────────────────────────────────────────
 
-  private getMenuDefs(): MenuDef[] {
-    return [
-      {
-        id: "file",
-        label: "menuFile",
-        items: [
-          { label: "btnOpen", shortcut: "Ctrl+O", action: () => this.emit({ type: "open" }) },
-          null,
-          { label: "btnSave", shortcut: "Ctrl+S", action: () => this.emit({ type: "save" }), requiresDoc: true },
-          { label: "btnSaveAs", shortcut: "Ctrl+Shift+S", action: () => this.emit({ type: "save-as" }), requiresDoc: true },
-          { label: "btnCompress", shortcut: "Ctrl+Shift+E", action: () => this.emit({ type: "compress" }), requiresDoc: true },
-          { label: "menuMerge", action: () => this.emit({ type: "merge" }) },
-          null,
-          { label: "menuPrint", shortcut: "Ctrl+P", action: () => this.emit({ type: "print" }), requiresDoc: true },
-          null,
-          { label: "menuSettings", action: () => this.emit({ type: "settings" }) },
-        ],
-      },
-      {
-        id: "edit",
-        label: "menuEdit",
-        items: [
-          { label: "menuUndo", shortcut: "Ctrl+Z", action: () => this.emit({ type: "undo" }), requiresDoc: true },
-          { label: "menuRedo", shortcut: "Ctrl+Y", action: () => this.emit({ type: "redo" }), requiresDoc: true },
-        ],
-      },
-      {
-        id: "view",
-        label: "menuView",
-        items: [
-          { label: "menuZoomIn", shortcut: "Ctrl++", action: () => this.emit({ type: "zoom-in" }), requiresDoc: true },
-          { label: "menuZoomOut", shortcut: "Ctrl+\u2212", action: () => this.emit({ type: "zoom-out" }), requiresDoc: true },
-          { label: "menuResetZoom", shortcut: "Ctrl+0", action: () => this.emit({ type: "zoom-set", scale: CSS_UNITS }), requiresDoc: true },
-          null,
-          { label: "menuFitWidth", action: () => this.emit({ type: "fit-width" }), requiresDoc: true },
-          { label: "menuFitHeight", action: () => this.emit({ type: "fit-height" }), requiresDoc: true },
-          null,
-          { label: "menuRotate", action: () => this.emit({ type: "rotate" }), requiresDoc: true },
-          null,
-          { label: "menuSlideshowStart", shortcut: "F5", action: () => this.emit({ type: "slideshow", from: "first" }), requiresDoc: true },
-          { label: "menuSlideshowCurrent", shortcut: "Shift+F5", action: () => this.emit({ type: "slideshow", from: "current" }), requiresDoc: true },
-        ],
-      },
-      {
-        id: "pages",
-        label: "menuPages",
-        items: [
-          { label: "menuManagePages", action: () => this.emit({ type: "pages" }), requiresDoc: true },
-          { label: "menuSplit", action: () => this.emit({ type: "split" }), requiresDoc: true },
-        ],
-      },
-    ];
-  }
-
   private buildMenuBar(): void {
-    const menus = this.getMenuDefs();
-    for (const menu of menus) {
+    this.menuBarEl.setAttribute("role", "menubar");
+    for (const menu of MENUS) {
       const wrapper = document.createElement("div");
-      wrapper.style.position = "relative";
-      wrapper.style.display = "inline-block";
+      wrapper.className = "menu-wrap";
 
       // Top-level menu button
       const menuBtn = document.createElement("button");
+      menuBtn.type = "button";
       menuBtn.className = "menubar-item";
       menuBtn.dataset["menuId"] = menu.id;
+      menuBtn.setAttribute("role", "menuitem");
+      menuBtn.setAttribute("aria-haspopup", "menu");
+      menuBtn.setAttribute("aria-expanded", "false");
+      menuBtn.tabIndex = menu === MENUS[0] ? 0 : -1;
+      menuBtn.id = `menu-btn-${menu.id}`;
       this.reg(menuBtn, menu.label);
       this.menuButtons.set(menu.id, menuBtn);
 
-      // Dropdown panel
+      // Dropdown panel (flyout)
       const dropdown = document.createElement("div");
-      dropdown.className = "menu-dropdown";
+      dropdown.className = "menu-dropdown flyout";
+      dropdown.setAttribute("role", "menu");
+      dropdown.setAttribute("aria-labelledby", menuBtn.id);
 
       for (const item of menu.items) {
         if (item === null) {
           const sep = document.createElement("div");
           sep.className = "menu-sep";
+          sep.setAttribute("role", "separator");
           dropdown.append(sep);
           continue;
         }
 
         const entry = document.createElement("button");
+        entry.type = "button";
         entry.className = "menu-entry";
+        entry.setAttribute("role", "menuitem");
         entry.tabIndex = -1;
 
+        const icon = document.createElement("span");
+        icon.className = "menu-icon";
+        icon.setAttribute("aria-hidden", "true");
+        if (item.icon) icon.innerHTML = item.icon;
+
         const labelSpan = document.createElement("span");
+        labelSpan.className = "menu-label";
         this.reg(labelSpan, item.label);
-        entry.append(labelSpan);
+        entry.append(icon, labelSpan);
 
         if (item.shortcut) {
           const shortcutSpan = document.createElement("span");
           shortcutSpan.className = "shortcut";
           shortcutSpan.textContent = item.shortcut;
+          entry.setAttribute("aria-keyshortcuts", item.shortcut.replace("−", "-").replace("Ctrl++", "Control+Plus").replace(/Ctrl/g, "Control"));
           entry.append(shortcutSpan);
         }
 
-        const action = item.action;
+        const ev = item.event;
         entry.addEventListener("click", () => {
-          this.closeAllMenus();
-          action();
+          this.closeAllMenus(false);
+          this.emit(ev);
         });
 
         if (item.requiresDoc) {
@@ -343,7 +369,7 @@ export class Toolbar {
       if (!btn) return;
       const id = btn.dataset["menuId"]!;
       if (this.activeMenuId === id) {
-        this.closeAllMenus();
+        this.closeAllMenus(true);
       } else {
         this.openMenu(id);
       }
@@ -364,10 +390,29 @@ export class Toolbar {
     document.addEventListener("mousedown", (e) => {
       if (!this.activeMenuId) return;
       if (this.menuBarEl.contains(e.target as Node)) return;
-      this.closeAllMenus();
+      this.closeAllMenus(false);
     });
 
-    // Keyboard navigation
+    // Keys on a closed menu bar: move between menus, open with Down/Enter/Space.
+    this.menuBarEl.addEventListener("keydown", (e) => {
+      if (this.activeMenuId) return;
+      const btn = (e.target as HTMLElement).closest(".menubar-item") as HTMLButtonElement | null;
+      if (!btn) return;
+      const ids = Array.from(this.menuButtons.keys());
+      const i = ids.indexOf(btn.dataset["menuId"]!);
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        e.stopPropagation(); // not a page turn
+        const next = ids[(i + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length];
+        this.focusMenuButton(next);
+      } else if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        this.openMenu(ids[i]);
+      }
+    });
+
+    // Keyboard navigation in an open menu
     document.addEventListener("keydown", (e) => {
       if (!this.activeMenuId) return;
 
@@ -378,7 +423,9 @@ export class Toolbar {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        this.closeAllMenus();
+        this.closeAllMenus(true);
+      } else if (e.key === "Tab") {
+        this.closeAllMenus(false);
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -389,6 +436,10 @@ export class Toolbar {
         e.stopImmediatePropagation();
         const prev = currentIdx > 0 ? currentIdx - 1 : entries.length - 1;
         entries[prev]?.focus();
+      } else if (e.key === "Home" || e.key === "End") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        entries[e.key === "Home" ? 0 : entries.length - 1]?.focus();
       } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -402,11 +453,18 @@ export class Toolbar {
     });
   }
 
+  private focusMenuButton(id: string): void {
+    for (const [mid, b] of this.menuButtons) b.tabIndex = mid === id ? 0 : -1;
+    this.menuButtons.get(id)?.focus();
+  }
+
   private openMenu(id: string): void {
     // Close previous
     if (this.activeMenuId && this.activeMenuId !== id) {
       this.dropdowns.get(this.activeMenuId)?.classList.remove("open");
-      this.menuButtons.get(this.activeMenuId)?.classList.remove("open");
+      const prev = this.menuButtons.get(this.activeMenuId);
+      prev?.classList.remove("open");
+      prev?.setAttribute("aria-expanded", "false");
     }
 
     this.activeMenuId = id;
@@ -414,6 +472,8 @@ export class Toolbar {
     const btn = this.menuButtons.get(id)!;
     dropdown.classList.add("open");
     btn.classList.add("open");
+    btn.setAttribute("aria-expanded", "true");
+    for (const [mid, b] of this.menuButtons) b.tabIndex = mid === id ? 0 : -1;
 
     // Check if dropdown overflows right edge
     requestAnimationFrame(() => {
@@ -432,57 +492,73 @@ export class Toolbar {
     first?.focus();
   }
 
-  private closeAllMenus(): void {
+  /** Closes the open menu; with `refocus`, focus goes back to its menu button. */
+  private closeAllMenus(refocus: boolean): void {
     if (!this.activeMenuId) return;
-    this.dropdowns.get(this.activeMenuId)?.classList.remove("open");
-    this.menuButtons.get(this.activeMenuId)?.classList.remove("open");
+    const id = this.activeMenuId;
+    this.dropdowns.get(id)?.classList.remove("open");
+    const btn = this.menuButtons.get(id);
+    btn?.classList.remove("open");
+    btn?.setAttribute("aria-expanded", "false");
     this.activeMenuId = null;
+    if (refocus) btn?.focus();
   }
 
-  // ── Context Toolbar ─────────────────────────────────────────────────────────
+  // ── Context bar ─────────────────────────────────────────────────────────────
 
   private buildContextToolbar(): void {
     const ctx = this.contextEl;
+    ctx.setAttribute("role", "toolbar");
+    ctx.dataset["mode"] = "read";
 
+    this.readSection = this.group("ctx-section");
+    this.annotateSection = this.group("ctx-section");
+    this.annotateSection.style.display = "none";
+    ctx.append(this.readSection, this.annotateSection);
+
+    this.buildReadSection(this.readSection);
+    this.buildAnnotateSection(this.annotateSection);
+  }
+
+  private buildReadSection(s: HTMLElement): void {
     // Page navigation
-    const prevBtn = this.btn(ICON_PAGE_UP, "Previous page", "icon-btn");
-    this.reg(prevBtn, undefined, "ttPagePrev");
+    const prevBtn = this.iconBtn(ICON_PAGE_UP, "Previous page", "ttPagePrev");
     prevBtn.addEventListener("click", () => this.emit({ type: "page-prev" }));
 
     this.pageInput = document.createElement("input");
     this.pageInput.type = "number";
-    this.pageInput.className = "toolbar-input";
+    this.pageInput.className = "pill-input";
     this.pageInput.value = "1";
     this.pageInput.min = "1";
+    this.pageInput.setAttribute("aria-label", "Page number");
+    this.reg(this.pageInput, undefined, "ctxPageNumber");
     this.pageInput.addEventListener("change", () => {
       const n = parseInt(this.pageInput.value, 10);
       if (!isNaN(n)) this.emit({ type: "page-goto", page: n });
     });
 
     this.pageTotal = document.createElement("span");
-    this.pageTotal.textContent = "/ \u2013";
+    this.pageTotal.className = "pill-total";
+    this.pageTotal.textContent = "/ –";
 
-    const nextBtn = this.btn(ICON_PAGE_DOWN, "Next page", "icon-btn");
-    this.reg(nextBtn, undefined, "ttPageNext");
+    const nextBtn = this.iconBtn(ICON_PAGE_DOWN, "Next page", "ttPageNext");
     nextBtn.addEventListener("click", () => this.emit({ type: "page-next" }));
 
-    const navWrapper = document.createElement("div");
-    navWrapper.className = "page-nav";
-    navWrapper.append(prevBtn, this.pageInput, this.pageTotal, nextBtn);
+    const nav = this.group("pill page-nav");
+    nav.append(prevBtn, this.pageInput, this.pageTotal, nextBtn);
 
-    this.pageNavSection = document.createElement("div");
-    this.pageNavSection.style.cssText = "display:none;align-items:center;gap:4px;";
-    this.pageNavSection.append(navWrapper, this.sep());
-    ctx.append(this.pageNavSection);
+    this.pageNavSection = this.group("ctx-group");
+    this.pageNavSection.style.display = "none";
+    this.pageNavSection.append(nav, this.sep());
+    s.append(this.pageNavSection);
 
     // Zoom
-    const zoomOut = this.btn(ICON_ZOOM_OUT, "Zoom out (Ctrl+\u2212)", "icon-btn");
-    this.reg(zoomOut, undefined, "ttZoomOut");
+    const zoomOut = this.iconBtn(ICON_ZOOM_OUT, "Zoom out (Ctrl+−)", "ttZoomOut");
     zoomOut.addEventListener("click", () => this.emit({ type: "zoom-out" }));
 
     this.zoomInput = document.createElement("input");
     this.zoomInput.type = "text";
-    this.zoomInput.className = "zoom-input";
+    this.zoomInput.className = "pill-input zoom-input";
     this.zoomInput.value = "100%";
     this.zoomInput.title = "Zoom (free input)";
     this.reg(this.zoomInput, undefined, "ttZoomInput");
@@ -500,88 +576,145 @@ export class Toolbar {
       this.zoomInput.value = `${Math.round(this._lastScale / CSS_UNITS * 100)}%`;
     });
 
-    const zoomIn = this.btn(ICON_ZOOM_IN, "Zoom in (Ctrl++)", "icon-btn");
-    this.reg(zoomIn, undefined, "ttZoomIn");
+    const zoomIn = this.iconBtn(ICON_ZOOM_IN, "Zoom in (Ctrl++)", "ttZoomIn");
     zoomIn.addEventListener("click", () => this.emit({ type: "zoom-in" }));
 
-    this.fitWidthBtn = this.btn(ICON_FIT_WIDTH, "Fit to width", "icon-btn");
-    this.reg(this.fitWidthBtn, undefined, "ttFitWidth");
+    const zoom = this.group("pill zoom");
+    zoom.append(zoomOut, this.zoomInput, zoomIn);
+
+    this.fitWidthBtn = this.iconBtn(ICON_FIT_WIDTH, "Fit to width", "ttFitWidth");
+    this.fitWidthBtn.setAttribute("aria-pressed", "false");
     this.fitWidthBtn.addEventListener("click", () => this.emit({ type: "fit-width" }));
-    this.fitHeightBtn = this.btn(ICON_FIT_HEIGHT, "Fit to height", "icon-btn");
-    this.reg(this.fitHeightBtn, undefined, "ttFitHeight");
+    this.fitHeightBtn = this.iconBtn(ICON_FIT_HEIGHT, "Fit to height", "ttFitHeight");
+    this.fitHeightBtn.setAttribute("aria-pressed", "false");
     this.fitHeightBtn.addEventListener("click", () => this.emit({ type: "fit-height" }));
+    const rotateBtn = this.iconBtn(ICON_ROTATE_CW, "Rotate 90° clockwise", "ttRotate");
+    rotateBtn.addEventListener("click", () => this.emit({ type: "rotate" }));
 
-    const slideshowBtn = this.btn(ICON_SLIDESHOW, "Slideshow (Shift+F5)", "icon-btn");
-    this.reg(slideshowBtn, undefined, "ttSlideshow");
-    slideshowBtn.addEventListener("click", () => this.emit({ type: "slideshow", from: "current" }));
+    s.append(zoom, this.fitWidthBtn, this.fitHeightBtn, rotateBtn, this.spacer());
+    s.append(...this.historyButtons(), this.sep());
 
-    ctx.append(zoomOut, this.zoomInput, zoomIn, this.fitWidthBtn, this.fitHeightBtn, this.sep(), slideshowBtn, this.sep());
-
-    // Annotation mode toggle
-    this.modeBtn = this.btn("Annotate", "Annotation mode");
-    this.reg(this.modeBtn, "btnAnnotate", "ttAnnotate");
-    this.modeBtn.addEventListener("click", () => this.toggleMode());
-    ctx.append(this.modeBtn);
-
-    // Annotation-only section (hidden in read mode)
-    this.annotationSection = document.createElement("div");
-    this.annotationSection.style.cssText = "display:none;align-items:center;gap:4px;";
-    ctx.append(this.annotationSection);
-    const ann = this.annotationSection;
-
-    ann.append(this.sep());
-
-    // Drawing tools
-    const tools: [ToolKind, string, string, keyof Translations][] = [
-      ["rect",      ICON_RECT,             "Rectangle", "ttRect"],
-      ["circle",    ICON_CIRCLE,           "Circle",    "ttCircle"],
-      ["text",      ICON_EDITOR_FREE_TEXT, "Text",      "ttText"],
-      ["signature", ICON_EDITOR_SIGNATURE, "Signature", "ttSignature"],
-    ];
-
-    for (const [kind, icon, title, ttKey] of tools) {
-      const b = this.btn(icon, title, "icon-btn");
-      this.reg(b, undefined, ttKey);
-      b.addEventListener("click", () => {
-        if (kind === "signature") {
-          this.emit({ type: "signature" });
-          return;
-        }
-        this.setActiveTool(kind);
-      });
-      this.toolBtns[kind] = b;
-      ann.append(b);
-    }
-
-    // Contextual style sections (hidden by default)
-    this.buildTextStyleSection(ann);
-    this.buildShapeStyleSection(ann);
+    const saveAs = this.textBtn("btn ghost", "", "Save As…", "btnSaveAs");
+    saveAs.title = "Save PDF as…";
+    this.reg(saveAs, undefined, "ttSaveAs");
+    saveAs.addEventListener("click", () => this.emit({ type: "save-as" }));
+    s.append(saveAs, this.saveButton());
   }
 
-  private buildTextStyleSection(container: HTMLElement): void {
-    this.textStyleSection = document.createElement("div");
-    this.textStyleSection.style.cssText = "display:none;align-items:center;gap:4px;";
+  private historyButtons(): HTMLButtonElement[] {
+    const undo = this.iconBtn(ICON_C_UNDO, "Undo (Ctrl+Z)", "menuUndo");
+    undo.addEventListener("click", () => this.emit({ type: "undo" }));
+    const redo = this.iconBtn(ICON_C_REDO, "Redo (Ctrl+Y)", "menuRedo");
+    redo.addEventListener("click", () => this.emit({ type: "redo" }));
+    undo.disabled = true;
+    redo.disabled = true;
+    this.undoBtns.push(undo);
+    this.redoBtns.push(redo);
+    return [undo, redo];
+  }
 
-    this.textStyleSection.append(this.sep());
+  private saveButton(): HTMLButtonElement {
+    const b = this.textBtn("btn brand save-btn", ICON_C_SAVE, "Save", "btnSave");
+    const dot = document.createElement("span");
+    dot.className = "dirty-dot";
+    dot.setAttribute("aria-hidden", "true");
+    dot.textContent = "●";
+    b.append(dot);
+    b.title = "Save PDF (Ctrl+S)";
+    b.addEventListener("click", () => this.emit({ type: "save" }));
+    this.saveBtns.push(b);
+    return b;
+  }
 
-    // Colour
+  private renderSave(): void {
+    for (const b of this.saveBtns) {
+      b.classList.toggle("dirty", this.dirty);
+      const label = this.t.btnSave ?? "Save";
+      b.setAttribute("aria-label", this.dirty ? `${label} (${this.t.ctxUnsaved ?? "Unsaved changes"})` : label);
+    }
+  }
+
+  private buildAnnotateSection(s: HTMLElement): void {
+    // Tools: Select, Rectangle, Ellipse, Text
+    const tools = this.group("seg tools");
+    tools.setAttribute("role", "group");
+    const defs: [ToolKind, string, string, keyof Translations][] = [
+      ["select", ICON_C_POINTER,        "Select",    "annSelect"],
+      ["rect",   ICON_RECT,             "Rectangle", "ttRect"],
+      ["circle", ICON_CIRCLE,           "Circle",    "ttCircle"],
+      ["text",   ICON_EDITOR_FREE_TEXT, "Text",      "ttText"],
+    ];
+    for (const [kind, icon, label, key] of defs) {
+      const b = this.textBtn("seg-btn", icon, label, key);
+      b.dataset["tool"] = kind;
+      b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", () => this.setActiveTool(kind));
+      this.toolBtns[kind] = b;
+      tools.append(b);
+    }
+    s.append(tools, this.sep());
+
+    // Colour: presets and a custom colour (text and shapes share it)
+    this.colorGroup = this.group("ctx-group color-group");
+    this.colorGroup.setAttribute("role", "group");
+    this.colorGroup.setAttribute("aria-label", "Colour");
+    for (const [hex, key] of COLOR_PRESETS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "swatch";
+      b.style.setProperty("--swatch", hex);
+      b.dataset["color"] = hex;
+      b.setAttribute("aria-pressed", "false");
+      b.title = RIDER_EN[key as keyof typeof RIDER_EN] ?? hex;
+      b.setAttribute("aria-label", b.title);
+      b.addEventListener("click", () => this.pickColor(hex));
+      this.presetBtns.push(b);
+      this.colorGroup.append(b);
+    }
     this.colorPicker = document.createElement("input");
     this.colorPicker.type = "color";
     this.colorPicker.className = "color-picker";
-    this.colorPicker.title = "Text colour";
-    this.reg(this.colorPicker, undefined, "ttTextColor");
-    this.colorPicker.value = rgbToHex(this.state.color);
-    this.colorPicker.addEventListener("input", () => {
-      this.state.color = hexToRgb(this.colorPicker.value);
-      this.emitStyleChange();
-    });
-    this.textStyleSection.append(this.colorPicker);
+    this.colorPicker.title = "Custom colour";
+    this.reg(this.colorPicker, undefined, "annCustomColor");
+    this.colorPicker.addEventListener("input", () => this.pickColor(this.colorPicker.value));
+    this.colorGroup.append(this.colorPicker);
+    this.colorGroup.style.display = "none";
+    s.append(this.colorGroup);
+
+    this.buildTextStyleSection(s);
+    this.buildShapeStyleSection(s);
+    s.append(this.spacer());
+
+    const [undo] = this.historyButtons();
+    const done = this.textBtn("btn", ICON_C_CHECK, "Done", "annDone");
+    done.addEventListener("click", () => this.emit({ type: "annotate-done" }));
+    s.append(undo, done, this.saveButton());
+  }
+
+  private pickColor(hex: string): void {
+    this.state.color = hexToRgb(hex);
+    this.refreshColor();
+    this.emitStyleChange();
+  }
+
+  private refreshColor(): void {
+    const visible = this.textVisible || this.shapeVisible;
+    this.colorGroup.style.display = visible ? "flex" : "none";
+    const hex = rgbToHex(this.state.color).toLowerCase();
+    this.colorPicker.value = hex;
+    for (const b of this.presetBtns) this.setPressed(b, b.dataset["color"] === hex);
+  }
+
+  private buildTextStyleSection(container: HTMLElement): void {
+    this.textStyleSection = this.group("ctx-group");
+    this.textStyleSection.style.display = "none";
 
     // Font size
     this.sizeInput = document.createElement("input");
     this.sizeInput.type = "number";
-    this.sizeInput.className = "toolbar-input";
+    this.sizeInput.className = "field-input size-input";
     this.sizeInput.title = "Font size";
+    this.reg(this.sizeInput, undefined, "annFontSize");
     this.sizeInput.value = String(this.state.fontSize);
     this.sizeInput.min = "6";
     this.sizeInput.max = "72";
@@ -589,31 +722,23 @@ export class Toolbar {
       const n = parseInt(this.sizeInput.value, 10);
       if (!isNaN(n) && n > 0) { this.state.fontSize = n; this.emitStyleChange(); }
     });
-    this.textStyleSection.append(this.sizeInput);
 
     // Bold / Italic / Underline
-    this.boldBtn      = this.btn("B", "Bold",      "icon-btn");
-    this.italicBtn    = this.btn("I", "Italic",    "icon-btn");
-    this.underlineBtn = this.btn("U", "Underline", "icon-btn");
-    this.reg(this.boldBtn,      undefined, "ttBold");
-    this.reg(this.italicBtn,    undefined, "ttItalic");
-    this.reg(this.underlineBtn, undefined, "ttUnderline");
-    this.boldBtn.style.fontWeight          = "700";
-    this.italicBtn.style.fontStyle         = "italic";
-    this.underlineBtn.style.textDecoration = "underline";
-
+    this.boldBtn      = this.iconBtn(ICON_C_BOLD,      "Bold",      "ttBold");
+    this.italicBtn    = this.iconBtn(ICON_C_ITALIC,    "Italic",    "ttItalic");
+    this.underlineBtn = this.iconBtn(ICON_C_UNDERLINE, "Underline", "ttUnderline");
     ([
       [this.boldBtn,      "bold"]      as const,
       [this.italicBtn,    "italic"]    as const,
       [this.underlineBtn, "underline"] as const,
     ] as const).forEach(([b, key]) => {
+      this.setPressed(b, false);
       b.addEventListener("click", () => {
         (this.state[key] as boolean) = !this.state[key];
-        b.classList.toggle("active", this.state[key] as boolean);
+        this.setPressed(b, this.state[key] as boolean);
         this.emitStyleChange();
       });
     });
-    this.textStyleSection.append(this.boldBtn, this.italicBtn, this.underlineBtn);
 
     // Alignment
     const alignDefs: [TextAlignmentValue, string, string, keyof Translations][] = [
@@ -622,60 +747,46 @@ export class Toolbar {
       ["right",  ICON_ALIGN_RIGHT,  "Align right",  "ttAlignRight"],
     ];
     this.alignBtns = alignDefs.map(([val, icon, title, ttKey]) => {
-      const b = this.btn(icon, title, "icon-btn");
-      this.reg(b, undefined, ttKey);
+      const b = this.iconBtn(icon, title, ttKey);
       b.dataset["align"] = val;
-      if (val === "left") b.classList.add("active");
+      this.setPressed(b, val === "left");
       b.addEventListener("click", () => {
         this.state.alignment = val;
-        this.alignBtns.forEach(ab => ab.classList.remove("active"));
-        b.classList.add("active");
+        this.alignBtns.forEach(ab => this.setPressed(ab, ab === b));
         this.emitStyleChange();
       });
       return b;
     });
-    this.textStyleSection.append(...this.alignBtns);
 
-    // Layer order
-    const frontBtn = this.btn("\u2191", "Bring to front", "icon-btn");
-    const backBtn  = this.btn("\u2193", "Send to back",   "icon-btn");
-    this.reg(frontBtn, undefined, "ttBringFront");
-    this.reg(backBtn,  undefined, "ttSendBack");
-    frontBtn.addEventListener("click", () => this.emit({ type: "layer-change", dir: "front" }));
-    backBtn.addEventListener ("click", () => this.emit({ type: "layer-change", dir: "back"  }));
-    this.textStyleSection.append(frontBtn, backBtn);
-
+    this.textStyleSection.append(
+      this.sizeInput, this.boldBtn, this.italicBtn, this.underlineBtn,
+      ...this.alignBtns, ...this.layerButtons(),
+    );
     container.append(this.textStyleSection);
   }
 
+  private layerButtons(): HTMLButtonElement[] {
+    const frontBtn = this.iconBtn(ICON_C_LAYER_UP,   "Bring to front", "ttBringFront");
+    const backBtn  = this.iconBtn(ICON_C_LAYER_DOWN, "Send to back",   "ttSendBack");
+    frontBtn.addEventListener("click", () => this.emit({ type: "layer-change", dir: "front" }));
+    backBtn.addEventListener ("click", () => this.emit({ type: "layer-change", dir: "back"  }));
+    return [frontBtn, backBtn];
+  }
+
   private buildShapeStyleSection(container: HTMLElement): void {
-    this.shapeStyleSection = document.createElement("div");
-    this.shapeStyleSection.style.cssText = "display:none;align-items:center;gap:4px;";
+    this.shapeStyleSection = this.group("ctx-group");
+    this.shapeStyleSection.style.display = "none";
 
-    this.shapeStyleSection.append(this.sep());
-
-    // Stroke colour
-    this.shapeColorPicker = document.createElement("input");
-    this.shapeColorPicker.type = "color";
-    this.shapeColorPicker.className = "color-picker";
-    this.shapeColorPicker.title = "Stroke colour";
-    this.reg(this.shapeColorPicker, undefined, "ttStrokeColor");
-    this.shapeColorPicker.value = rgbToHex(this.state.color);
-    this.shapeColorPicker.addEventListener("input", () => {
-      this.state.color = hexToRgb(this.shapeColorPicker.value);
-      this.emitStyleChange();
-    });
-    this.shapeStyleSection.append(this.shapeColorPicker);
-
-    // Stroke width
-    const strokeLabel = document.createElement("span");
-    strokeLabel.textContent = "w:";
-    strokeLabel.style.cssText = "color:var(--text-muted);font-size:11px;";
+    const strokeIcon = document.createElement("span");
+    strokeIcon.className = "field-icon";
+    strokeIcon.setAttribute("aria-hidden", "true");
+    strokeIcon.innerHTML = ICON_C_STROKE_WIDTH;
 
     this.shapeStrokeInput = document.createElement("input");
     this.shapeStrokeInput.type = "number";
-    this.shapeStrokeInput.className = "toolbar-input";
-    this.shapeStrokeInput.title = "Stroke width";
+    this.shapeStrokeInput.className = "field-input size-input";
+    this.shapeStrokeInput.title = "Line width";
+    this.reg(this.shapeStrokeInput, undefined, "annStrokeWidth");
     this.shapeStrokeInput.value = String(this.state.strokeWidth);
     this.shapeStrokeInput.min = "0.5";
     this.shapeStrokeInput.max = "20";
@@ -684,17 +795,8 @@ export class Toolbar {
       const sw = parseFloat(this.shapeStrokeInput.value);
       if (!isNaN(sw) && sw > 0) { this.state.strokeWidth = sw; this.emitStyleChange(); }
     });
-    this.shapeStyleSection.append(strokeLabel, this.shapeStrokeInput);
 
-    // Layer order
-    const frontBtn = this.btn("\u2191", "Bring to front", "icon-btn");
-    const backBtn  = this.btn("\u2193", "Send to back",   "icon-btn");
-    this.reg(frontBtn, undefined, "ttBringFront");
-    this.reg(backBtn,  undefined, "ttSendBack");
-    frontBtn.addEventListener("click", () => this.emit({ type: "layer-change", dir: "front" }));
-    backBtn.addEventListener ("click", () => this.emit({ type: "layer-change", dir: "back"  }));
-    this.shapeStyleSection.append(frontBtn, backBtn);
-
+    this.shapeStyleSection.append(strokeIcon, this.shapeStrokeInput, ...this.layerButtons());
     container.append(this.shapeStyleSection);
   }
 
@@ -715,33 +817,21 @@ export class Toolbar {
     this.emit({ type: "style-change", style: this.getStyle() });
   }
 
-  private setActiveTool(tool: ToolKind): void {
-    this.state.tool = tool;
-    for (const [kind, btn] of Object.entries(this.toolBtns) as [
-      ToolKind,
-      HTMLButtonElement,
-    ][]) {
-      btn.classList.toggle("active", kind === tool);
+  private markTool(tool: ToolKind): void {
+    for (const [kind, btn] of Object.entries(this.toolBtns) as [ToolKind, HTMLButtonElement][]) {
+      this.setPressed(btn, kind === tool);
     }
-    this.emit({ type: "tool-change", tool });
   }
 
-  private toggleMode(): void {
-    this.isAnnotationMode = !this.isAnnotationMode;
-    this.modeBtn.classList.toggle("active", this.isAnnotationMode);
-    this.annotationSection.style.display = this.isAnnotationMode ? "flex" : "none";
-    if (!this.isAnnotationMode) {
-      this.clearActiveTool();
-      this.hideTextStyles();
-      this.hideShapeStyles();
-    }
+  private setActiveTool(tool: ToolKind): void {
+    this.state.tool = tool;
+    this.markTool(tool);
+    this.emit({ type: "tool-change", tool });
   }
 
   clearActiveTool(): void {
     this.state.tool = "select";
-    for (const btn of Object.values(this.toolBtns)) {
-      btn?.classList.remove("active");
-    }
+    this.markTool("select");
     this.emit({ type: "tool-change", tool: "select" });
   }
 }

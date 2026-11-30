@@ -1,5 +1,8 @@
 import { PdfViewer, PdfPageView } from "./pdf-viewer";
 import { Toolbar } from "./toolbar";
+import { TitleBar } from "./titlebar";
+import { ToolRail, type RailTool } from "./rail";
+import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from "./shortcuts";
 import { CompressModal } from "./compress-modal";
 import { PrintModal } from "./print-modal";
 import { SignatureModal } from "./signature-modal";
@@ -103,6 +106,21 @@ const splitModal         = new SplitModal();
 const mergeModal         = new MergeModal();
 const slideshowModal     = new SlideshowModal();
 const slideshow          = new Slideshow();
+const titleBar           = new TitleBar(appWindow);
+const rail               = new ToolRail(document.getElementById("rail")!);
+
+history.onChange = () => toolbar.setHistoryState(history.canUndo, history.canRedo);
+
+/** Shows the frame for an open document (rail, context bar, file name) or the welcome screen. */
+function showDocumentChrome(loaded: boolean): void {
+  document.getElementById("app")!.classList.toggle("no-rail", !loaded);
+  toolbar.setLoaded(loaded);
+  refreshDocName();
+}
+
+function refreshDocName(): void {
+  titleBar.setDocument(viewer.isLoaded() ? filePath : null);
+}
 
 async function applyFitMode(): Promise<void> {
   if (!viewer.isLoaded() || fitMode === "none") return;
@@ -201,6 +219,8 @@ document.getElementById("viewer-scroll")!.addEventListener("focused-page-changed
 {
   const t = getTranslations(settingsModal.getSettings().language);
   toolbar.applyTranslations(t);
+  titleBar.applyTranslations(t);
+  rail.applyTranslations(t);
   compressModal.applyTranslations(t);
   pageManagerModal.applyTranslations(t);
   printModal.applyTranslations(t);
@@ -214,6 +234,8 @@ settingsModal.onChange(s => {
   themeController.setMode(s.theme);
   const t = getTranslations(s.language);
   toolbar.applyTranslations(t);
+  titleBar.applyTranslations(t);
+  rail.applyTranslations(t);
   compressModal.applyTranslations(t);
   pageManagerModal.applyTranslations(t);
   printModal.applyTranslations(t);
@@ -244,7 +266,7 @@ settingsModal.onChange(s => {
  * queued file to the default printer, report failures in one dialog, close.
  */
 async function runPrintMode(): Promise<void> {
-  document.getElementById("toolbar-container")!.style.display = "none";
+  document.body.classList.add("print-mode");
   setWelcomeVisible(false);
   const status = document.createElement("div");
   status.className = "print-mode-status";
@@ -307,6 +329,7 @@ function showToast(msg: string, isError = false): void {
 
 function setDirty(val: boolean): void {
   isDirty = val;
+  toolbar.setDirty(val);
   if (val) { void registerCloseGuard(); }
   else      { unregisterCloseGuard(); }
 }
@@ -386,7 +409,7 @@ async function promptPassword(fp: string): Promise<void> {
     history.clear();
     setDirty(false);
     setWelcomeVisible(false);
-    toolbar.setLoaded(true);
+    showDocumentChrome(true);
     toolbar.updatePageInfo(1, viewer.pageCount);
     toolbar.updateZoom(viewer.scale);
   } catch {
@@ -428,7 +451,7 @@ async function loadPdf(path: string): Promise<void> {
     history.clear();
     setDirty(false);
     setWelcomeVisible(false);
-    toolbar.setLoaded(true);
+    showDocumentChrome(true);
     toolbar.updatePageInfo(1, viewer.pageCount);
     toolbar.updateZoom(viewer.scale);
   } catch (err: unknown) {
@@ -462,6 +485,7 @@ async function saveFile(forceDialog: boolean): Promise<void> {
     const fv: FormFieldValue[] = [...formValues.entries()].map(([name, value]) => ({ name, value }));
     await saveAnnotatedPdf(displayFilePath ?? filePath, target, store.getAll(), viewer.rotation, fv);
     filePath = target;
+    refreshDocName();
     setDirty(false);
     showToast("Saved.");
   } catch (err: unknown) {
@@ -514,6 +538,7 @@ pageManagerModal.onConfirm(async (operations) => {
     }
     await loadPdf(tmpPath);
     filePath = originalPath;
+    refreshDocName();
     if (!displayFilePath) displayFilePath = tmpPath;
     setDirty(true);
     showToast("Pages updated.");
@@ -774,106 +799,107 @@ toolbar.on(async (e) => {
       break;
 
     case "print":
-      if (viewer.isLoaded()) printModal.open(viewer.pageCount, viewer.currentPage, { w: viewer.pageWidthPt, h: viewer.pageHeightPt });
+      openPrint();
       break;
 
     case "settings":
       settingsModal.open();
       break;
 
+    case "annotate-done":
+      setAnnotationMode(false);
+      break;
+
     case "slideshow":
       openSlideshowModal(e.from);
       break;
 
-    case "undo": {
-      const prev = history.undo(store.getAll());
-      if (prev) { store.replaceAll(prev); syncAllPageOverlays(); setDirty(true); }
+    case "undo":
+      undo();
       break;
-    }
 
-    case "redo": {
-      const next = history.redo(store.getAll());
-      if (next) { store.replaceAll(next); syncAllPageOverlays(); setDirty(true); }
+    case "redo":
+      redo();
       break;
-    }
   }
 });
 
 // ── Keyboard shortcuts ────────────────────────────────────────────────────────
 
+async function zoomBy(dir: 1 | -1 | 0): Promise<void> {
+  if (!viewer.isLoaded()) return;
+  fitMode = "none"; toolbar.updateFitMode(fitMode);
+  await viewer.setScale(dir === 0 ? CSS_UNITS : snapZoom(viewer.scale, dir));
+  toolbar.updateZoom(viewer.scale);
+}
+
+function undo(): void {
+  const prev = history.undo(store.getAll());
+  if (prev) { store.replaceAll(prev); syncAllPageOverlays(); setDirty(true); }
+}
+
+function redo(): void {
+  const next = history.redo(store.getAll());
+  if (next) { store.replaceAll(next); syncAllPageOverlays(); setDirty(true); }
+}
+
+async function runShortcut(action: ShortcutAction): Promise<void> {
+  switch (action) {
+    case "slideshow-first":
+    case "slideshow-current":
+      if (!slideshowModal.isOpen()) openSlideshowModal(action === "slideshow-current" ? "current" : "first");
+      break;
+    case "undo": undo(); break;
+    case "redo": redo(); break;
+    case "open": if (await confirmUnsaved()) await openFile(); break;
+    case "save-as": await saveFile(true); break;
+    case "save": await saveFile(false); break;
+    case "print": openPrint(); break;
+    case "compress": if (filePath) compressModal.open(); break;
+    case "zoom-in": await zoomBy(1); break;
+    case "zoom-out": await zoomBy(-1); break;
+    case "zoom-reset": await zoomBy(0); break;
+    case "page-next": viewer.goToPage(viewer.currentPage + viewer.columnCount); break;
+    case "page-prev": viewer.goToPage(viewer.currentPage - viewer.columnCount); break;
+  }
+}
+
 document.addEventListener("keydown", async (e) => {
-  // F5 / Shift+F5: slideshow (before the input check: F5 would reload WebView2).
-  if (e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    e.preventDefault();
-    if (!slideshowModal.isOpen()) openSlideshowModal(e.shiftKey ? "current" : "first");
-    return;
-  }
-  const tag = (document.activeElement as HTMLElement)?.tagName ?? "";
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
-      (document.activeElement as HTMLElement)?.isContentEditable) return;
+  // F5 / Shift+F5 work even in a text field (F5 would reload WebView2).
+  const typing = isTyping(document.activeElement);
+  const action = typing ? globalShortcutFor(e) : shortcutFor(e);
+  if (!action) return;
+  // Page keys only act (and only swallow the key) with a document open.
+  if ((action === "page-next" || action === "page-prev") && !viewer.isLoaded()) return;
+  e.preventDefault();
+  await runShortcut(action);
+});
 
-  const ctrl  = e.ctrlKey || e.metaKey;
-  const shift = e.shiftKey;
+// ── Tool rail ─────────────────────────────────────────────────────────────────
 
-  if (ctrl && !shift && e.key === "z") {
-    e.preventDefault();
-    const prev = history.undo(store.getAll());
-    if (prev) { store.replaceAll(prev); syncAllPageOverlays(); setDirty(true); }
-    return;
-  }
-  if (ctrl && (e.key === "y" || (shift && e.key === "Z"))) {
-    e.preventDefault();
-    const next = history.redo(store.getAll());
-    if (next) { store.replaceAll(next); syncAllPageOverlays(); setDirty(true); }
-    return;
-  }
-  if (ctrl && !shift && e.key === "o") {
-    e.preventDefault();
-    if (await confirmUnsaved()) await openFile();
-    return;
-  }
-  if (ctrl && shift && e.key === "S") {
-    e.preventDefault();
-    await saveFile(true);
-    return;
-  }
-  if (ctrl && !shift && e.key === "s") {
-    e.preventDefault();
-    await saveFile(false);
-    return;
-  }
-  if (ctrl && !shift && e.key === "p") {
-    e.preventDefault();
-    if (viewer.isLoaded()) printModal.open(viewer.pageCount, viewer.currentPage, { w: viewer.pageWidthPt, h: viewer.pageHeightPt });
-    return;
-  }
-  if (ctrl && shift && e.key === "E") {
-    e.preventDefault();
-    if (filePath) compressModal.open();
-    return;
-  }
-  if (ctrl && (e.key === "+" || e.key === "=")) {
-    e.preventDefault();
-    if (viewer.isLoaded()) { fitMode = "none"; toolbar.updateFitMode(fitMode); await viewer.setScale(snapZoom(viewer.scale, 1));  toolbar.updateZoom(viewer.scale); }
-    return;
-  }
-  if (ctrl && e.key === "-") {
-    e.preventDefault();
-    if (viewer.isLoaded()) { fitMode = "none"; toolbar.updateFitMode(fitMode); await viewer.setScale(snapZoom(viewer.scale, -1)); toolbar.updateZoom(viewer.scale); }
-    return;
-  }
-  if (ctrl && e.key === "0") {
-    e.preventDefault();
-    if (viewer.isLoaded()) { fitMode = "none"; toolbar.updateFitMode(fitMode); await viewer.setScale(CSS_UNITS); toolbar.updateZoom(viewer.scale); }
-    return;
-  }
-  if (!ctrl && (e.key === "ArrowRight" || e.key === "PageDown")) {
-    if (viewer.isLoaded()) { e.preventDefault(); viewer.goToPage(viewer.currentPage + viewer.columnCount); }
-    return;
-  }
-  if (!ctrl && (e.key === "ArrowLeft" || e.key === "PageUp")) {
-    if (viewer.isLoaded()) { e.preventDefault(); viewer.goToPage(viewer.currentPage - viewer.columnCount); }
-    return;
+function setAnnotationMode(on: boolean): void {
+  toolbar.setAnnotationMode(on);
+  rail.setActive(on ? "annotate" : "read");
+}
+
+function openPrint(): void {
+  if (viewer.isLoaded()) printModal.open(viewer.pageCount, viewer.currentPage, { w: viewer.pageWidthPt, h: viewer.pageHeightPt });
+}
+
+rail.onSelect((tool: RailTool) => {
+  switch (tool) {
+    case "read": setAnnotationMode(false); break;
+    case "annotate": setAnnotationMode(!toolbar.annotationMode); break;
+    case "sign": sigModal.open(); break;
+    case "pages":
+      if (viewer.isLoaded() && viewer.document) pageManagerModal.open(viewer.document, viewer.pageCount);
+      break;
+    case "split": if (viewer.isLoaded() && filePath) splitModal.open(viewer.pageCount); break;
+    case "merge": openMergeModal(); break;
+    case "compress": if (filePath) compressModal.open(); break;
+    case "print": openPrint(); break;
+    case "present": openSlideshowModal("first"); break;
+    case "settings": settingsModal.open(); break;
   }
 });
 

@@ -1,6 +1,10 @@
-﻿// ── Types ─────────────────────────────────────────────────────────────────────
+﻿import { RIDER_EN, RIDER_TRANSLATIONS, type RiderStrings } from "./i18n-rider";
 
-export interface Translations {
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+export interface Translations extends Partial<RiderStrings> {
+  /** BCP-47 code of the language (set by getTranslations). */
+  lang?: string;
   // Toolbar button labels
   btnOpen: string;
   btnSave: string;
@@ -211,6 +215,7 @@ export interface Translations {
 // ── English ───────────────────────────────────────────────────────────────────
 
 const EN: Translations = {
+  ...RIDER_EN,
   btnOpen:           "Open",
   btnSave:           "Save",
   btnSaveAs:         "Save As\u2026",
@@ -2614,7 +2619,29 @@ export function getTranslations(lang: string): Translations {
   if (!t || t === EN) return EN;
   // Fill optional keys that the chosen language hasn't translated with the
   // English originals so UI elements never come up blank.
-  return { ...EN, ...t };
+  return { ...EN, ...t, ...RIDER_TRANSLATIONS[lang], lang } as Translations;
+}
+
+/**
+ * Picks the singular or plural template for `n` with the language's own
+ * plural rules, and fills {n} (and any other {key} given in `vars`).
+ */
+export function plural(
+  t: Translations,
+  one: keyof Translations,
+  other: keyof Translations,
+  n: number,
+  vars: Record<string, string | number> = {},
+): string {
+  let rule = "other";
+  try { rule = new Intl.PluralRules(t.lang ?? "en").select(n); } catch { /* unknown locale */ }
+  const tmpl = String((rule === "one" ? t[one] : t[other]) ?? t[other] ?? "");
+  return fill(tmpl, { n, ...vars });
+}
+
+/** Replaces every {key} in `tmpl` with `vars[key]`. */
+export function fill(tmpl: string, vars: Record<string, string | number>): string {
+  return tmpl.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
 // ── DOM walker ────────────────────────────────────────────────────────────────
@@ -2630,5 +2657,10 @@ export function applyTranslationsToDOM(t: Translations): void {
     const key = el.dataset["i18nTitle"] as keyof Translations;
     const val = key in t ? t[key] : undefined;
     if (val != null) el.title = val;
+  });
+  document.querySelectorAll<HTMLElement>("[data-i18n-aria]").forEach(el => {
+    const key = el.dataset["i18nAria"] as keyof Translations;
+    const val = key in t ? t[key] : undefined;
+    if (typeof val === "string") el.setAttribute("aria-label", val);
   });
 }
