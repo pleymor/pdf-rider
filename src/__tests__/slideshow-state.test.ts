@@ -11,10 +11,13 @@ import {
   MAX_INTERVAL_SEC,
 } from "../slideshow-state";
 
+/** A controller whose pages are displayed at once (the player reports each one as shown). */
 function make(pageCount: number, startPage: number, timed = false, intervalSec = 5, loop = false) {
   const changes: number[] = [];
   const c = new SlideshowController(pageCount, startPage, { timed, intervalSec, loop });
+  c.onChange(s => c.pageShown(s.page));
   c.onChange(s => changes.push(s.page));
+  c.pageShown(c.state.page);
   return { c, changes };
 }
 
@@ -294,6 +297,104 @@ describe("SlideshowController — timed mode", () => {
     c.start();
     c.togglePause();
     expect(c.state.paused).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("SlideshowController — timed mode waits for the page to be shown", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** A controller whose pages are only displayed when the test says so. */
+  function slow(pageCount: number, startPage: number, intervalSec = 1, loop = false) {
+    return new SlideshowController(pageCount, startPage, { timed: true, intervalSec, loop });
+  }
+
+  it("does not start the interval before the first page is shown", () => {
+    const c = slow(3, 1);
+    c.start();
+    vi.advanceTimersByTime(5000);
+    expect(c.state.page).toBe(1);
+    c.pageShown(1);
+    vi.advanceTimersByTime(999);
+    expect(c.state.page).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(c.state.page).toBe(2);
+    c.stop();
+  });
+
+  it("a page slower to draw than the interval is still shown for a full interval", () => {
+    const c = slow(3, 1);
+    c.start();
+    c.pageShown(1);
+    vi.advanceTimersByTime(1000); // now on page 2, still drawing
+    expect(c.state.page).toBe(2);
+    vi.advanceTimersByTime(3000); // drawing takes 3 s: no skip to page 3
+    expect(c.state.page).toBe(2);
+    c.pageShown(2);
+    vi.advanceTimersByTime(999);
+    expect(c.state.page).toBe(2);
+    vi.advanceTimersByTime(1);
+    expect(c.state.page).toBe(3);
+    c.stop();
+  });
+
+  it("showing the same page again (a resize) does not restart the interval", () => {
+    const c = slow(3, 1);
+    c.start();
+    c.pageShown(1);
+    vi.advanceTimersByTime(600);
+    c.pageShown(1);
+    vi.advanceTimersByTime(400);
+    expect(c.state.page).toBe(2);
+    c.stop();
+  });
+
+  it("a report for a page no longer current is ignored", () => {
+    const c = slow(3, 1);
+    c.start();
+    c.pageShown(1);
+    c.next(); // page 2, not drawn yet
+    c.pageShown(1); // late report from the old page
+    vi.advanceTimersByTime(5000);
+    expect(c.state.page).toBe(2);
+    c.stop();
+  });
+
+  it("coming back to a page needs it to be shown again", () => {
+    const c = slow(3, 1);
+    c.start();
+    c.pageShown(1);
+    c.next();
+    c.prev(); // back on 1, being redrawn
+    vi.advanceTimersByTime(5000);
+    expect(c.state.page).toBe(1);
+    c.stop();
+  });
+
+  it("resume waits for the page to be shown too", () => {
+    const c = slow(3, 1);
+    c.start();
+    c.pause();
+    c.next(); // 2, not shown
+    c.resume();
+    vi.advanceTimersByTime(5000);
+    expect(c.state.page).toBe(2);
+    c.pageShown(2);
+    vi.advanceTimersByTime(1000);
+    expect(c.state.page).toBe(3);
+    c.stop();
+  });
+
+  it("the end of the document is reported as soon as the last page is current", () => {
+    const c = slow(2, 1);
+    const ended: boolean[] = [];
+    c.onChange(s => ended.push(s.ended));
+    c.start();
+    c.pageShown(1);
+    vi.advanceTimersByTime(1000);
+    expect(c.state.page).toBe(2);
+    expect(ended).toEqual([true]);
     expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -225,6 +225,7 @@ export class Slideshow {
     this.annCanvas.style.width = w;
     this.annCanvas.style.height = h;
     this.overlay.syncToPage(pageNum, fit.scale, viewport.height / fit.scale, anns, viewport);
+    this.ctl?.pageShown(pageNum); // timed mode: the interval on this page starts now
   }
 
   /** Puts the viewer's form values in pdf.js' annotation storage so the render shows them. */

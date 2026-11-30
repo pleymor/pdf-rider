@@ -90,9 +90,13 @@ export interface SlideshowState {
  * Manual navigation never wraps. In timed mode the timer goes back to the
  * first page after the last one when `loop` is set, else it stops (paused)
  * on the last page; any manual move restarts a full interval on the new page.
+ * The interval only starts once the player reports the page as shown
+ * (pageShown), so a page slower to draw than the interval is not skipped.
  */
 export class SlideshowController {
   private page: number;
+  /** The page the player last reported as on screen; 0 while the current one is being drawn. */
+  private shownPage = 0;
   private paused = false;
   private running = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -146,8 +150,16 @@ export class SlideshowController {
     const target = this.clamp(n);
     if (target === this.page) return;
     this.page = target;
+    this.shownPage = 0;
     this.schedule();
     this.emit();
+  }
+
+  /** The player drew `n`: the interval on it starts now. Ignored for another page or a redraw. */
+  pageShown(n: number): void {
+    if (n !== this.page || n === this.shownPage) return;
+    this.shownPage = n;
+    this.schedule();
   }
 
   pause(): void {
@@ -176,6 +188,7 @@ export class SlideshowController {
       this.paused = true; // end of the document: nothing left to advance to
       return;
     }
+    if (this.shownPage !== this.page) return; // armed by pageShown()
     this.timer = setTimeout(() => {
       this.timer = null;
       this.goTo(this.page >= this.pageCount ? 1 : this.page + 1);
