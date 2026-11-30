@@ -73,6 +73,7 @@ export interface RiderStrings {
   // Settings page
   settingsAppearance: string;
   settingsThemeDesc: string;
+  settingsThemeAutoShort: string;
   settingsLanguageDesc: string;
   settingsWindows: string;
   settingsDefaultAppName: string;
@@ -80,7 +81,6 @@ export interface RiderStrings {
   settingsIsDefault: string;
   settingsAbout: string;
   settingsAboutDesc: string;
-  settingsLicences: string;
   settingsBack: string;
   // Manage pages
   pmSelected: string;
@@ -166,6 +166,7 @@ export const RIDER_EN: RiderStrings = {
   dropAddTitle: "Drop to add to the merge",
   settingsAppearance: "Appearance",
   settingsThemeDesc: "Auto follows Windows",
+  settingsThemeAutoShort: "Auto",
   settingsLanguageDesc: "Menus, dialogs and messages",
   settingsWindows: "Windows",
   settingsDefaultAppName: "Default PDF app",
@@ -173,7 +174,6 @@ export const RIDER_EN: RiderStrings = {
   settingsIsDefault: "PDF Rider is the default",
   settingsAbout: "About",
   settingsAboutDesc: "Free software under the MIT licence. Display font: Bricolage Grotesque, SIL Open Font License 1.1.",
-  settingsLicences: "Licences",
   settingsBack: "Back to the document",
   pmSelected: "{n} of {total} selected",
   pmChangesOne: "{n} change waiting:",

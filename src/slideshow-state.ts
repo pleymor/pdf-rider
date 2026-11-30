@@ -100,6 +100,8 @@ export class SlideshowController {
   private paused = false;
   private running = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** When the running timer fires (Date.now() time), for the countdown. */
+  private deadline: number | null = null;
   private listeners: Array<(s: SlideshowState) => void> = [];
   private readonly timed: boolean;
   private readonly intervalMs: number;
@@ -176,6 +178,11 @@ export class SlideshowController {
     this.emit();
   }
 
+  /** Time left on the current page before the timer moves on, or null when no timer runs. */
+  remainingMs(): number | null {
+    return this.deadline === null ? null : Math.max(0, this.deadline - Date.now());
+  }
+
   togglePause(): void {
     if (this.paused) this.resume();
     else this.pause();
@@ -189,8 +196,10 @@ export class SlideshowController {
       return;
     }
     if (this.shownPage !== this.page) return; // armed by pageShown()
+    this.deadline = Date.now() + this.intervalMs;
     this.timer = setTimeout(() => {
       this.timer = null;
+      this.deadline = null;
       this.goTo(this.page >= this.pageCount ? 1 : this.page + 1);
     }, this.intervalMs);
   }
@@ -203,6 +212,7 @@ export class SlideshowController {
   private clearTimer(): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
+    this.deadline = null;
   }
 
   private clamp(n: number): number {

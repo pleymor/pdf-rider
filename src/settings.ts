@@ -6,7 +6,8 @@ import {
   openDefaultAppsSettings,
 } from "./tauri-bridge";
 import { getTranslations, type Translations } from "./i18n";
-import { DEFAULT_THEME_MODE, THEME_MODES, parseThemeMode, type ThemeMode } from "./theme";
+import { DEFAULT_THEME_MODE, parseThemeMode, type ThemeMode } from "./theme";
+import { getVersion } from "@tauri-apps/api/app";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -63,17 +64,17 @@ export const LANGUAGES: { code: string; native: string; label: string }[] = [
   { code: "ko", native: "한국어",             label: "Coréen"            },
 ];
 
-/** Translation keys of the theme options (filled by applyTranslationsToDOM). */
-const THEME_LABEL_KEYS = {
-  auto: "settingsThemeAuto",
-  light: "settingsThemeLight",
-  dark: "settingsThemeDark",
-} as const satisfies Record<ThemeMode, keyof Translations>;
+// ── Settings page ─────────────────────────────────────────────────────────────
 
-// ── Modal ─────────────────────────────────────────────────────────────────────
-
+/**
+ * Settings (direction C): a page of the work area. Theme as three picture
+ * cards, language under each language's own name, the default-app status,
+ * and About. Esc or the close button goes back to where the user was.
+ */
 export class SettingsModal {
   private backdrop: HTMLElement;
+  private opener: HTMLElement | null = null;
+  private closeHandlers: (() => void)[] = [];
   private settings: AppSettings;
   private changeHandlers: Array<(s: AppSettings) => void> = [];
 
@@ -81,8 +82,10 @@ export class SettingsModal {
     this.settings = loadSettings();
     this.backdrop = document.getElementById("settings-modal")!;
     this.populateLangSelect();
-    this.populateThemeSelect();
     this.bind();
+    void getVersion()
+      .then(v => { document.getElementById("settings-version")!.textContent = v; })
+      .catch(() => { /* browser preview */ });
   }
 
   getSettings(): AppSettings {
@@ -93,11 +96,28 @@ export class SettingsModal {
     this.changeHandlers.push(cb);
   }
 
+  onClose(cb: () => void): void { this.closeHandlers.push(cb); }
+
+  isOpen(): boolean { return !this.backdrop.classList.contains("hidden"); }
+
   open(): void {
+    if (!this.isOpen()) {
+      this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     this.backdrop.classList.remove("hidden");
+    document.getElementById("app")?.classList.add("page-open");
+    this.backdrop.querySelector<HTMLInputElement>("input[name='settings-theme']:checked")?.focus();
     void this.refreshDefaultBtn();
   }
-  close(): void { this.backdrop.classList.add("hidden"); }
+
+  close(): void {
+    if (!this.isOpen()) return;
+    this.backdrop.classList.add("hidden");
+    document.getElementById("app")?.classList.remove("page-open");
+    this.closeHandlers.forEach(h => h());
+    if (this.opener?.isConnected) this.opener.focus();
+    this.opener = null;
+  }
 
   private set<K extends keyof AppSettings>(key: K, value: AppSettings[K]): void {
     this.settings[key] = value;
@@ -110,23 +130,16 @@ export class SettingsModal {
     for (const lang of LANGUAGES) {
       const opt = document.createElement("option");
       opt.value = lang.code;
-      opt.textContent = `${lang.native} — ${lang.label}`;
-      sel.appendChild(opt);
-    }
-  }
-
-  private populateThemeSelect(): void {
-    const sel = document.getElementById("settings-theme") as HTMLSelectElement;
-    for (const mode of THEME_MODES) {
-      const opt = document.createElement("option");
-      opt.value = mode;
-      opt.dataset["i18n"] = THEME_LABEL_KEYS[mode];
+      // Each language under its own name, whatever the interface language.
+      opt.textContent = lang.native;
+      opt.lang = lang.code;
       sel.appendChild(opt);
     }
   }
 
   private async refreshDefaultBtn(): Promise<void> {
     const btn = document.getElementById("settings-default-btn") as HTMLButtonElement;
+    const status = document.getElementById("settings-default-status");
     if (!btn) return;
     try {
       const isSet = await checkPdfAssociation();
@@ -134,6 +147,7 @@ export class SettingsModal {
       const lang = t.language;
       // Use translated strings if available, else fall back to English
       const translations = getTranslations(lang);
+      status?.classList.toggle("hidden", !isSet);
       if (isSet) {
         btn.textContent = translations.settingsRemoveDefault ?? "Remove as default";
         btn.dataset["state"] = "remove";
@@ -144,6 +158,7 @@ export class SettingsModal {
     } catch {
       // Not running in Tauri (browser preview)
       btn.style.display = "none";
+      status?.classList.add("hidden");
     }
   }
 
@@ -151,9 +166,8 @@ export class SettingsModal {
     document.getElementById("settings-close-btn")!
       .addEventListener("click", () => this.close());
 
-    // Close on backdrop click
-    this.backdrop.addEventListener("click", (e) => {
-      if (e.target === this.backdrop) this.close();
+    this.backdrop.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.close(); }
     });
 
     // Language selector
@@ -163,11 +177,11 @@ export class SettingsModal {
       this.set("language", langSelect.value);
     });
 
-    // Theme selector
-    const themeSelect = document.getElementById("settings-theme") as HTMLSelectElement;
-    themeSelect.value = this.settings.theme;
-    themeSelect.addEventListener("change", () => {
-      this.set("theme", parseThemeMode(themeSelect.value));
+    // Theme cards
+    const themeRadios = this.backdrop.querySelectorAll<HTMLInputElement>("input[name='settings-theme']");
+    themeRadios.forEach(r => {
+      r.checked = r.value === this.settings.theme;
+      r.addEventListener("change", () => { if (r.checked) this.set("theme", parseThemeMode(r.value)); });
     });
 
     // Default app button

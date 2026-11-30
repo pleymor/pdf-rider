@@ -258,103 +258,79 @@
           </footer>
         </form>
       </aside>
-    <div id="welcome-screen">
-      <div class="welcome-inner">
-        <div class="welcome-logo" aria-hidden="true">
-          <svg viewBox="0 0 1024 1024" width="96" height="96" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="welcomeBgGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#E53935"/>
-                <stop offset="100%" stop-color="#B71C1C"/>
-              </linearGradient>
-              <linearGradient id="welcomeFoldGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#C62828"/>
-                <stop offset="100%" stop-color="#8E1318"/>
-              </linearGradient>
-            </defs>
-            <path d="M192 80 L672 80 L832 240 L832 880 C832 916 803 944 768 944 L256 944 C220 944 192 916 192 880 Z" fill="url(#welcomeBgGrad)"/>
-            <path d="M672 80 L672 176 C672 212 700 240 736 240 L832 240 Z" fill="url(#welcomeFoldGrad)"/>
-            <rect x="296" y="360" width="432" height="24" rx="12" fill="rgba(255,255,255,0.35)"/>
-            <rect x="296" y="420" width="360" height="24" rx="12" fill="rgba(255,255,255,0.35)"/>
-            <rect x="296" y="480" width="400" height="24" rx="12" fill="rgba(255,255,255,0.35)"/>
-            <text x="512" y="740" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="260" fill="#FFFFFF" letter-spacing="12">PDF</text>
-          </svg>
-        </div>
-        <h1 class="welcome-title">PDF Rider</h1>
-        <p class="welcome-tagline" data-i18n="welcomeTagline">Read, annotate, sign and edit your PDFs.</p>
-        <button id="welcome-open-btn" class="welcome-cta">
-          <svg width="18" height="18" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M10.4287 1.08398C10.5111 1.02905 10.608 0.999824 10.707 1H14.7L15 1.3V5.293C15 5.39194 14.9706 5.48864 14.9156 5.57088C14.8606 5.65311 14.7824 5.71718 14.691 5.75498C14.5996 5.79277 14.499 5.80259 14.402 5.78319C14.3049 5.76379 14.2159 5.71605 14.146 5.646L12.973 4.473L12.692 4.192L9.067 7.817C8.94923 7.93347 8.79034 7.99888 8.6247 7.99907C8.45907 7.99925 8.30003 7.93421 8.182 7.818C8.06518 7.70036 7.99962 7.54129 7.99962 7.3755C7.99962 7.20971 8.06518 7.05065 8.182 6.933L11.807 3.308L10.353 1.854C10.2829 1.78407 10.2351 1.6949 10.2158 1.59779C10.1964 1.50068 10.2063 1.40001 10.2442 1.30854C10.2821 1.21707 10.3464 1.13891 10.4287 1.08398ZM7.81694 2.06694C7.69973 2.18415 7.54076 2.25 7.375 2.25H2.85L2.25 2.85V13.15L2.85 13.75H13.15L13.75 13.15V8.625C13.75 8.45924 13.8158 8.30027 13.9331 8.18306C14.0503 8.06585 14.2092 8 14.375 8C14.5408 8 14.6997 8.06585 14.8169 8.18306C14.9342 8.30027 15 8.45924 15 8.625V13C15 13.5304 14.7893 14.0391 14.4142 14.4142C14.0391 14.7893 13.5304 15 13 15H3C2.46957 15 1.96086 14.7893 1.58579 14.4142C1.21071 14.0391 1 13.5304 1 13V3C1 2.46957 1.21071 1.96086 1.58579 1.58579C1.96086 1.21071 2.46957 1 3 1H7.375C7.54076 1 7.69973 1.06585 7.81694 1.18306C7.93415 1.30027 8 1.45924 8 1.625C8 1.79076 7.93415 1.94973 7.81694 2.06694Z" fill="currentColor"/></svg>
-          <span data-i18n="welcomeOpen">Open a PDF</span>
-        </button>
-        <p class="welcome-hint">
-          <span data-i18n="welcomeDropHint">…or drop a PDF anywhere in this window</span>
-          <span class="welcome-shortcut"><kbd>Ctrl</kbd>+<kbd>O</kbd></span>
-        </p>
-        <div class="welcome-features">
-          <div class="welcome-feature">
-            <div class="welcome-feature-icon">
-              <svg width="20" height="20" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M2.49913 12.6251C2.61913 12.6251 2.73913 12.6051 2.85713 12.5661L6.29013 11.4201L13.2891 4.4221C14.0191 3.6911 14.0191 2.5011 13.2891 1.7701L12.2291 0.710098C11.4971 -0.0199023 10.3091 -0.0199023 9.57713 0.710098L2.57813 7.7091L1.43313 11.1451C1.29813 11.5511 1.40213 11.9931 1.70513 12.2951C1.92113 12.5101 2.20613 12.6251 2.49913 12.6251ZM10.4611 1.5951C10.7031 1.3511 11.1021 1.3511 11.3441 1.5951L12.4051 2.6561C12.6491 2.8991 12.6491 3.2961 12.4051 3.5391L11.3401 4.6051L9.39513 2.6601L10.4611 1.5951ZM3.67013 8.3851L8.51013 3.5451L10.4541 5.4891L5.61413 10.3301L2.69713 11.3031L3.67013 8.3851Z" fill="currentColor"/></svg>
-            </div>
-            <div class="welcome-feature-text">
-              <span class="welcome-feature-title" data-i18n="welcomeFeatAnnotate">Annotate</span>
-              <span class="welcome-feature-desc" data-i18n="welcomeFeatAnnotateDesc">Text, shapes &amp; highlights</span>
+      <section id="settings-modal" class="settings-page hidden" aria-labelledby="settings-title" tabindex="-1">
+        <div class="settings-inner">
+          <header class="settings-head">
+            <h1 id="settings-title" data-i18n="settingsTitle">Settings</h1>
+            <button type="button" id="settings-close-btn" class="ib" title="Close" aria-label="Close" data-i18n-title="settingsClose" data-i18n-aria="settingsClose"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </header>
+          <h2 class="settings-section" data-i18n="settingsAppearance">Appearance</h2>
+          <div class="srow">
+            <div class="st"><span id="settings-theme-label" data-i18n="settingsTheme">Theme</span><small data-i18n="settingsThemeDesc">Auto follows Windows</small></div>
+            <div class="themes" role="radiogroup" aria-labelledby="settings-theme-label">
+              <label class="tp"><input type="radio" name="settings-theme" value="auto" /><i class="tp-auto" aria-hidden="true"></i><span data-i18n="settingsThemeAutoShort">Auto</span></label>
+              <label class="tp"><input type="radio" name="settings-theme" value="light" /><i class="tp-light" aria-hidden="true"></i><span data-i18n="settingsThemeLight">Light</span></label>
+              <label class="tp"><input type="radio" name="settings-theme" value="dark" /><i class="tp-dark" aria-hidden="true"></i><span data-i18n="settingsThemeDark">Dark</span></label>
             </div>
           </div>
-          <div class="welcome-feature">
-            <div class="welcome-feature-icon">
-              <svg width="20" height="20" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M11.618 12.868L11.254 13.25H10.423C10.335 13.396 10.182 13.5 10 13.5H2C1.725 13.5 1.5 13.275 1.5 13V2C1.5 1.725 1.725 1.5 2 1.5H6.939L7 1.561V4.5C7 4.776 7.224 5 7.5 5H10.439L10.5 5.061V6.515L12 5.015V4.75C12 4.551 11.921 4.36 11.78 4.22L7.78 0.22C7.64 0.079 7.449 0 7.25 0H2C0.895 0 0 0.895 0 2V13C0 14.105 0.895 15 2 15H10C11.105 15 12 14.105 12 13V12.486L11.618 12.868Z" fill="currentColor"/><path d="M13.836 4.946C13.962 4.819 14.13 4.75 14.309 4.75C14.487 4.75 14.655 4.819 14.782 4.945L15.805 5.969C15.931 6.094 16 6.262 16 6.441C16 6.621 15.931 6.789 15.805 6.915L14.9397 7.78033L12.9707 5.81134L13.836 4.946Z" fill="currentColor"/><path d="M12.4403 6.34167L8.84 9.942C8.793 9.989 8.767 10.052 8.767 10.119V11.75C8.767 11.888 8.879 12 9.017 12H10.616L10.793 11.927L14.4093 8.31067L12.4403 6.34167Z" fill="currentColor"/></svg>
-            </div>
-            <div class="welcome-feature-text">
-              <span class="welcome-feature-title" data-i18n="welcomeFeatSign">Sign</span>
-              <span class="welcome-feature-desc" data-i18n="welcomeFeatSignDesc">Add your signature</span>
+          <div class="srow">
+            <div class="st"><label for="settings-lang" data-i18n="settingsLanguage">Language</label><small data-i18n="settingsLanguageDesc">Menus, dialogs and messages</small></div>
+            <div class="select-field settings-lang-field">
+              <span class="select-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.2"/><path d="M1.5 8h13M8 1.5c1.8 1.8 2.6 4 2.6 6.5S9.8 12.7 8 14.5C6.2 12.7 5.4 10.5 5.4 8S6.2 3.3 8 1.5Z" stroke="currentColor" stroke-width="1.2"/></svg></span>
+              <select id="settings-lang" class="field-input"></select>
             </div>
           </div>
-          <div class="welcome-feature">
-            <div class="welcome-feature-icon">
-              <svg width="20" height="20" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M1 1.5C1 1.22386 1.22386 1 1.5 1H6.5C6.77614 1 7 1.22386 7 1.5V6.5C7 6.77614 6.77614 7 6.5 7H1.5C1.22386 7 1 6.77614 1 6.5V1.5ZM2 2V6H6V2H2ZM9 1.5C9 1.22386 9.22386 1 9.5 1H14.5C14.7761 1 15 1.22386 15 1.5V6.5C15 6.77614 14.7761 7 14.5 7H9.5C9.22386 7 9 6.77614 9 6.5V1.5ZM10 2V6H14V2H10ZM1 9.5C1 9.22386 1.22386 9 1.5 9H6.5C6.77614 9 7 9.22386 7 9.5V14.5C7 14.7761 6.77614 15 6.5 15H1.5C1.22386 15 1 14.7761 1 14.5V9.5ZM2 10V14H6V10H2ZM9 9.5C9 9.22386 9.22386 9 9.5 9H14.5C14.7761 9 15 9.22386 15 9.5V14.5C15 14.7761 14.7761 15 14.5 15H9.5C9.22386 15 9 14.7761 9 14.5V9.5ZM10 10V14H14V10H10Z" fill="currentColor"/></svg>
-            </div>
-            <div class="welcome-feature-text">
-              <span class="welcome-feature-title" data-i18n="welcomeFeatPages">Manage pages</span>
-              <span class="welcome-feature-desc" data-i18n="welcomeFeatPagesDesc">Reorder, rotate, delete</span>
-            </div>
+          <h2 class="settings-section" id="settings-default-app-section" data-i18n="settingsWindows">Windows</h2>
+          <div class="srow" id="settings-default-row">
+            <div class="st"><span data-i18n="settingsDefaultAppName">Default PDF app</span><small data-i18n="settingsDefaultAppDesc">Open PDF files with PDF Rider when you double-click them</small></div>
+            <span id="settings-default-status" class="ok hidden"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="m4.8 8.2 2.2 2.1 4.2-4.4" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="settingsIsDefault">PDF Rider is the default</span></span>
+            <button type="button" id="settings-default-btn" class="btn" data-i18n="settingsSetDefault">Set as default PDF viewer</button>
           </div>
-          <div class="welcome-feature">
-            <div class="welcome-feature-icon">
-              <svg width="20" height="20" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M3 1.5C2.72386 1.5 2.5 1.72386 2.5 2V14C2.5 14.2761 2.72386 14.5 3 14.5H7V1.5H3ZM8 1.5V14.5H13C13.2761 14.5 13.5 14.2761 13.5 14V2C13.5 1.72386 13.2761 1.5 13 1.5H8ZM1 2C1 0.895431 1.89543 0 3 0H13C14.1046 0 15 0.895431 15 2V14C15 15.1046 14.1046 16 13 16H3C1.89543 16 1 15.1046 1 14V2Z" fill="currentColor"/></svg>
-            </div>
-            <div class="welcome-feature-text">
-              <span class="welcome-feature-title" data-i18n="welcomeFeatSplit">Split</span>
-              <span class="welcome-feature-desc" data-i18n="welcomeFeatSplitDesc">Extract page ranges</span>
-            </div>
-          </div>
-          <button type="button" id="welcome-merge-btn" class="welcome-feature welcome-feature-action">
-            <div class="welcome-feature-icon">
-              <svg width="20" height="20" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M1 2C1 1.44772 1.44772 1 2 1H6C6.55228 1 7 1.44772 7 2V6C7 6.55228 6.55228 7 6 7H2C1.44772 7 1 6.55228 1 6V2ZM2.5 2.5V5.5H5.5V2.5H2.5ZM9 2C9 1.44772 9.44772 1 10 1H14C14.5523 1 15 1.44772 15 2V6C15 6.55228 14.5523 7 14 7H10C9.44772 7 9 6.55228 9 6V2ZM10.5 2.5V5.5H13.5V2.5H10.5ZM3.25 9H12.75L8 13.75L3.25 9Z" fill="currentColor"/><path d="M4 7.5V9H5.5V7.5H4ZM10.5 7.5V9H12V7.5H10.5ZM2 14.5H14V16H2V14.5Z" fill="currentColor"/></svg>
-            </div>
-            <div class="welcome-feature-text">
-              <span class="welcome-feature-title" data-i18n="welcomeFeatMerge">Merge</span>
-              <span class="welcome-feature-desc" data-i18n="welcomeFeatMergeDesc">Combine several PDFs</span>
-            </div>
-          </button>
-          <div class="welcome-feature">
-            <div class="welcome-feature-icon">
-              <svg width="20" height="20" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M2 7.25C1.58579 7.25 1.25 7.58579 1.25 8C1.25 8.41421 1.58579 8.75 2 8.75H14C14.4142 8.75 14.75 8.41421 14.75 8C14.75 7.58579 14.4142 7.25 14 7.25H2Z" fill="currentColor"/><path d="M3.75 4.25L8 0L12.25 4.25H9.5V6.25H6.5V4.25H3.75Z" fill="currentColor"/><path d="M12.25 11.75L8 16L3.75 11.75H6.5V9.75H9.5V11.75H12.25Z" fill="currentColor"/></svg>
-            </div>
-            <div class="welcome-feature-text">
-              <span class="welcome-feature-title" data-i18n="welcomeFeatCompress">Compress</span>
-              <span class="welcome-feature-desc" data-i18n="welcomeFeatCompressDesc">Shrink file size</span>
-            </div>
-          </div>
-          <div class="welcome-feature">
-            <div class="welcome-feature-icon">
-              <svg width="20" height="20" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M13 4H12V2C12 1.46957 11.7893 0.960859 11.4142 0.585786C11.0391 0.210714 10.5304 0 10 0L6 0C5.46957 0 4.96086 0.210714 4.58579 0.585786C4.21071 0.960859 4 1.46957 4 2V4H3C2.46957 4 1.96086 4.21071 1.58579 4.58579C1.21071 4.96086 1 5.46957 1 6V11C1 11.5304 1.21071 12.0391 1.58579 12.4142C1.96086 12.7893 2.46957 13 3 13H4V14C4 14.5304 4.21071 15.0391 4.58579 15.4142C4.96086 15.7893 5.46957 16 6 16H10C10.5304 16 11.0391 15.7893 11.4142 15.4142C11.7893 15.0391 12 14.5304 12 14V13H13C13.5304 13 14.0391 12.7893 14.4142 12.4142C14.7893 12.0391 15 11.5304 15 11V6C15 5.46957 14.7893 4.96086 14.4142 4.58579C14.0391 4.21071 13.5304 4 13 4ZM10.75 14.15L10.15 14.75H5.85L5.25 14.15V10H10.75V14.15ZM10.75 4H5.25V1.85L5.85 1.25H10.15L10.75 1.85V4ZM13 7.6L12.6 8H11.4L11 7.6V6.4L11.4 6H12.6L13 6.4V7.6Z" fill="currentColor"/></svg>
-            </div>
-            <div class="welcome-feature-text">
-              <span class="welcome-feature-title" data-i18n="welcomeFeatPrint">Print</span>
-              <span class="welcome-feature-desc" data-i18n="welcomeFeatPrintDesc">Select pages &amp; printer</span>
-            </div>
+          <h2 class="settings-section" data-i18n="settingsAbout">About</h2>
+          <div class="srow">
+            <span class="about-logo"><svg viewBox="0 0 64 64" width="36" height="36" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="15" fill="#B3133D"/><g transform="rotate(-8 32 34)"><path d="M23 13h14l9 9v26a3 3 0 0 1-3 3H23a3 3 0 0 1-3-3V16a3 3 0 0 1 3-3Z" fill="#fff"/><path d="M37 13v6a3 3 0 0 0 3 3h6Z" fill="#F7B6C4"/><path d="M26 32h13M26 38h9" stroke="#B3133D" stroke-width="3.2" stroke-linecap="round"/></g><path d="M8 40h8M5 47h10" stroke="#fff" stroke-width="3.2" stroke-linecap="round" opacity=".85"/></svg></span>
+            <div class="st"><span>PDF Rider <span id="settings-version"></span></span><small data-i18n="settingsAboutDesc">Free software under the MIT licence. Display font: Bricolage Grotesque, SIL Open Font License 1.1.</small></div>
           </div>
         </div>
+      </section>
+    <div id="welcome-screen" class="welcome">
+      <section class="wl-left">
+        <span class="wl-logo"><svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="15" fill="#B3133D"/><g transform="rotate(-8 32 34)"><path d="M23 13h14l9 9v26a3 3 0 0 1-3 3H23a3 3 0 0 1-3-3V16a3 3 0 0 1 3-3Z" fill="#fff"/><path d="M37 13v6a3 3 0 0 0 3 3h6Z" fill="#F7B6C4"/><path d="M26 32h13M26 38h9" stroke="#B3133D" stroke-width="3.2" stroke-linecap="round"/></g><path d="M8 40h8M5 47h10" stroke="#fff" stroke-width="3.2" stroke-linecap="round" opacity=".85"/></svg></span>
+        <h1 class="wl-headline">
+          <span data-i18n="welcomeHeadline1">Read it.</span>
+          <span data-i18n="welcomeHeadline2">Mark it.</span>
+          <span data-i18n="welcomeHeadline3">Sign it.</span>
+        </h1>
+        <p class="wl-lede" data-i18n="welcomeLede">PDF Rider opens, annotates, signs and reshapes your PDFs, on your computer, without an account.</p>
+        <ul class="wl-tools">
+              <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M2.49913 12.6251C2.61913 12.6251 2.73913 12.6051 2.85713 12.5661L6.29013 11.4201L13.2891 4.4221C14.0191 3.6911 14.0191 2.5011 13.2891 1.7701L12.2291 0.710098C11.4971 -0.0199023 10.3091 -0.0199023 9.57713 0.710098L2.57813 7.7091L1.43313 11.1451C1.29813 11.5511 1.40213 11.9931 1.70513 12.2951C1.92113 12.5101 2.20613 12.6251 2.49913 12.6251ZM10.4611 1.5951C10.7031 1.3511 11.1021 1.3511 11.3441 1.5951L12.4051 2.6561C12.6491 2.8991 12.6491 3.2961 12.4051 3.5391L11.3401 4.6051L9.39513 2.6601L10.4611 1.5951ZM3.67013 8.3851L8.51013 3.5451L10.4541 5.4891L5.61413 10.3301L2.69713 11.3031L3.67013 8.3851Z" fill="currentColor"/></svg><b data-i18n="welcomeFeatAnnotate">Annotate</b></li>
+              <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M11.618 12.868L11.254 13.25H10.423C10.335 13.396 10.182 13.5 10 13.5H2C1.725 13.5 1.5 13.275 1.5 13V2C1.5 1.725 1.725 1.5 2 1.5H6.939L7 1.561V4.5C7 4.776 7.224 5 7.5 5H10.439L10.5 5.061V6.515L12 5.015V4.75C12 4.551 11.921 4.36 11.78 4.22L7.78 0.22C7.64 0.079 7.449 0 7.25 0H2C0.895 0 0 0.895 0 2V13C0 14.105 0.895 15 2 15H10C11.105 15 12 14.105 12 13V12.486L11.618 12.868Z" fill="currentColor"/><path d="M13.836 4.946C13.962 4.819 14.13 4.75 14.309 4.75C14.487 4.75 14.655 4.819 14.782 4.945L15.805 5.969C15.931 6.094 16 6.262 16 6.441C16 6.621 15.931 6.789 15.805 6.915L14.9397 7.78033L12.9707 5.81134L13.836 4.946Z" fill="currentColor"/><path d="M12.4403 6.34167L8.84 9.942C8.793 9.989 8.767 10.052 8.767 10.119V11.75C8.767 11.888 8.879 12 9.017 12H10.616L10.793 11.927L14.4093 8.31067L12.4403 6.34167Z" fill="currentColor"/></svg><b data-i18n="welcomeFeatSign">Sign</b></li>
+              <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M1 1.5C1 1.22386 1.22386 1 1.5 1H6.5C6.77614 1 7 1.22386 7 1.5V6.5C7 6.77614 6.77614 7 6.5 7H1.5C1.22386 7 1 6.77614 1 6.5V1.5ZM2 2V6H6V2H2ZM9 1.5C9 1.22386 9.22386 1 9.5 1H14.5C14.7761 1 15 1.22386 15 1.5V6.5C15 6.77614 14.7761 7 14.5 7H9.5C9.22386 7 9 6.77614 9 6.5V1.5ZM10 2V6H14V2H10ZM1 9.5C1 9.22386 1.22386 9 1.5 9H6.5C6.77614 9 7 9.22386 7 9.5V14.5C7 14.7761 6.77614 15 6.5 15H1.5C1.22386 15 1 14.7761 1 14.5V9.5ZM2 10V14H6V10H2ZM9 9.5C9 9.22386 9.22386 9 9.5 9H14.5C14.7761 9 15 9.22386 15 9.5V14.5C15 14.7761 14.7761 15 14.5 15H9.5C9.22386 15 9 14.7761 9 14.5V9.5ZM10 10V14H14V10H10Z" fill="currentColor"/></svg><b data-i18n="menuPages">Pages</b></li>
+              <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M3 1.5C2.72386 1.5 2.5 1.72386 2.5 2V14C2.5 14.2761 2.72386 14.5 3 14.5H7V1.5H3ZM8 1.5V14.5H13C13.2761 14.5 13.5 14.2761 13.5 14V2C13.5 1.72386 13.2761 1.5 13 1.5H8ZM1 2C1 0.895431 1.89543 0 3 0H13C14.1046 0 15 0.895431 15 2V14C15 15.1046 14.1046 16 13 16H3C1.89543 16 1 15.1046 1 14V2Z" fill="currentColor"/></svg><b data-i18n="welcomeFeatSplit">Split</b></li>
+              <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M1 2C1 1.44772 1.44772 1 2 1H6C6.55228 1 7 1.44772 7 2V6C7 6.55228 6.55228 7 6 7H2C1.44772 7 1 6.55228 1 6V2ZM2.5 2.5V5.5H5.5V2.5H2.5ZM9 2C9 1.44772 9.44772 1 10 1H14C14.5523 1 15 1.44772 15 2V6C15 6.55228 14.5523 7 14 7H10C9.44772 7 9 6.55228 9 6V2ZM10.5 2.5V5.5H13.5V2.5H10.5ZM3.25 9H12.75L8 13.75L3.25 9Z" fill="currentColor"/><path d="M4 7.5V9H5.5V7.5H4ZM10.5 7.5V9H12V7.5H10.5ZM2 14.5H14V16H2V14.5Z" fill="currentColor"/></svg><b data-i18n="welcomeFeatMerge">Merge</b></li>
+              <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M2 7.25C1.58579 7.25 1.25 7.58579 1.25 8C1.25 8.41421 1.58579 8.75 2 8.75H14C14.4142 8.75 14.75 8.41421 14.75 8C14.75 7.58579 14.4142 7.25 14 7.25H2Z" fill="currentColor"/><path d="M3.75 4.25L8 0L12.25 4.25H9.5V6.25H6.5V4.25H3.75Z" fill="currentColor"/><path d="M12.25 11.75L8 16L3.75 11.75H6.5V9.75H9.5V11.75H12.25Z" fill="currentColor"/></svg><b data-i18n="welcomeFeatCompress">Compress</b></li>
+              <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M13 4H12V2C12 1.46957 11.7893 0.960859 11.4142 0.585786C11.0391 0.210714 10.5304 0 10 0L6 0C5.46957 0 4.96086 0.210714 4.58579 0.585786C4.21071 0.960859 4 1.46957 4 2V4H3C2.46957 4 1.96086 4.21071 1.58579 4.58579C1.21071 4.96086 1 5.46957 1 6V11C1 11.5304 1.21071 12.0391 1.58579 12.4142C1.96086 12.7893 2.46957 13 3 13H4V14C4 14.5304 4.21071 15.0391 4.58579 15.4142C4.96086 15.7893 5.46957 16 6 16H10C10.5304 16 11.0391 15.7893 11.4142 15.4142C11.7893 15.0391 12 14.5304 12 14V13H13C13.5304 13 14.0391 12.7893 14.4142 12.4142C14.7893 12.0391 15 11.5304 15 11V6C15 5.46957 14.7893 4.96086 14.4142 4.58579C14.0391 4.21071 13.5304 4 13 4ZM10.75 14.15L10.15 14.75H5.85L5.25 14.15V10H10.75V14.15ZM10.75 4H5.25V1.85L5.85 1.25H10.15L10.75 1.85V4ZM13 7.6L12.6 8H11.4L11 7.6V6.4L11.4 6H12.6L13 6.4V7.6Z" fill="currentColor"/></svg><b data-i18n="welcomeFeatPrint">Print</b></li>
+              <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.5 2C1.67 2 1 2.67 1 3.5V10.5C1 11.33 1.67 12 2.5 12H7.25V13.5H5V15H11V13.5H8.75V12H13.5C14.33 12 15 11.33 15 10.5V3.5C15 2.67 14.33 2 13.5 2H2.5ZM2.5 3.5H13.5V10.5H2.5V3.5Z" fill="currentColor"/><path d="M6.5 5V9L10 7L6.5 5Z" fill="currentColor"/></svg><b data-i18n="railPresent">Present</b></li>
+        </ul>
+      </section>
+      <section class="wl-right">
+        <div class="drop">
+          <div class="paper-stack" aria-hidden="true"><i></i><i></i><i></i></div>
+          <h2 data-i18n="welcomeDropTitle">Drop a PDF here</h2>
+          <p data-i18n="welcomeDropSub">Drop several at once to merge them.</p>
+          <div class="drop-actions">
+            <button type="button" id="welcome-open-btn" class="btn brand lg"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M10.4287 1.08398C10.5111 1.02905 10.608 0.999824 10.707 1H14.7L15 1.3V5.293C15 5.39194 14.9706 5.48864 14.9156 5.57088C14.8606 5.65311 14.7824 5.71718 14.691 5.75498C14.5996 5.79277 14.499 5.80259 14.402 5.78319C14.3049 5.76379 14.2159 5.71605 14.146 5.646L12.973 4.473L12.692 4.192L9.067 7.817C8.94923 7.93347 8.79034 7.99888 8.6247 7.99907C8.45907 7.99925 8.30003 7.93421 8.182 7.818C8.06518 7.70036 7.99962 7.54129 7.99962 7.3755C7.99962 7.20971 8.06518 7.05065 8.182 6.933L11.807 3.308L10.353 1.854C10.2829 1.78407 10.2351 1.6949 10.2158 1.59779C10.1964 1.50068 10.2063 1.40001 10.2442 1.30854C10.2821 1.21707 10.3464 1.13891 10.4287 1.08398ZM7.81694 2.06694C7.69973 2.18415 7.54076 2.25 7.375 2.25H2.85L2.25 2.85V13.15L2.85 13.75H13.15L13.75 13.15V8.625C13.75 8.45924 13.8158 8.30027 13.9331 8.18306C14.0503 8.06585 14.2092 8 14.375 8C14.5408 8 14.6997 8.06585 14.8169 8.18306C14.9342 8.30027 15 8.45924 15 8.625V13C15 13.5304 14.7893 14.0391 14.4142 14.4142C14.0391 14.7893 13.5304 15 13 15H3C2.46957 15 1.96086 14.7893 1.58579 14.4142C1.21071 14.0391 1 13.5304 1 13V3C1 2.46957 1.21071 1.96086 1.58579 1.58579C1.96086 1.21071 2.46957 1 3 1H7.375C7.54076 1 7.69973 1.06585 7.81694 1.18306C7.93415 1.30027 8 1.45924 8 1.625C8 1.79076 7.93415 1.94973 7.81694 2.06694Z" fill="currentColor"/></svg><span data-i18n="welcomeOpen">Open a PDF</span></button>
+            <button type="button" id="welcome-merge-btn" class="btn lg"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M1 2C1 1.44772 1.44772 1 2 1H6C6.55228 1 7 1.44772 7 2V6C7 6.55228 6.55228 7 6 7H2C1.44772 7 1 6.55228 1 6V2ZM2.5 2.5V5.5H5.5V2.5H2.5ZM9 2C9 1.44772 9.44772 1 10 1H14C14.5523 1 15 1.44772 15 2V6C15 6.55228 14.5523 7 14 7H10C9.44772 7 9 6.55228 9 6V2ZM10.5 2.5V5.5H13.5V2.5H10.5ZM3.25 9H12.75L8 13.75L3.25 9Z" fill="currentColor"/><path d="M4 7.5V9H5.5V7.5H4ZM10.5 7.5V9H12V7.5H10.5ZM2 14.5H14V16H2V14.5Z" fill="currentColor"/></svg><span data-i18n="menuMerge">Merge PDFs…</span></button>
+          </div>
+          <p class="wl-hint"><span data-i18n="welcomeOrPress">or press</span> <kbd>Ctrl</kbd> <kbd>O</kbd></p>
+        </div>
+      </section>
+    </div>
+    <div id="drop-overlay" class="dropov hidden" aria-hidden="true">
+      <div class="dropov-content">
+        <span class="file-chip"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M3 0h6.3L14 4.7V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 1-2Zm1 1.5a.5.5 0 0 0-.5.5v12a.5.5 0 0 0 .5.5h8a.5.5 0 0 0 .5-.5V5.5H9.5a1 1 0 0 1-1-1V1.5H4Zm6 .6V4h1.9L10 2.1Z" fill="currentColor"/><path d="M5 8.5h6M5 11h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg><span id="drop-file"></span></span>
+        <b id="drop-title" data-i18n="dropTitle">Drop to open</b>
+        <span id="drop-sub" data-i18n="dropSub">Drop several PDFs to merge them</span>
       </div>
     </div>
     </main>
@@ -367,44 +343,22 @@
         <canvas class="slideshow-annotations"></canvas>
       </div>
     </div>
-    <div class="slideshow-bar" role="toolbar" aria-label="Slideshow">
+    <div class="slideshow-esc-hint" aria-hidden="true"><span data-i18n="slideshowPressEsc">Press</span> <kbd>Esc</kbd> <span data-i18n="slideshowPressEscAfter">to leave</span></div>
+    <div class="slideshow-progress" aria-hidden="true"><i></i></div>
+    <div class="slideshow-bar" role="toolbar" aria-label="Slideshow" data-i18n-aria="slideshowTitle">
       <button type="button" class="slideshow-btn" data-action="prev"></button>
       <span class="slideshow-counter" aria-live="polite"></span>
       <button type="button" class="slideshow-btn" data-action="next"></button>
-      <button type="button" class="slideshow-btn" data-action="toggle-pause"></button>
+      <span class="slideshow-bar-sep" aria-hidden="true"></span>
+      <button type="button" class="slideshow-btn main" data-action="toggle-pause"></button>
+      <span class="slideshow-next-in" aria-hidden="true"></span>
       <span class="slideshow-bar-sep" aria-hidden="true"></span>
       <button type="button" class="slideshow-btn" data-action="exit"></button>
     </div>
   </div>
   <!-- Context menu -->
-  <div id="ctx-menu" class="ctx-menu hidden">
-    <button id="ctx-copy" data-i18n="ctxCopy">Copy</button>
-  </div>
-  <!-- Settings modal -->
-  <div id="settings-modal" class="modal-backdrop hidden">
-    <div class="modal-box settings-box">
-      <div class="modal-header">
-        <span data-i18n="settingsTitle">Settings</span>
-        <button id="settings-close-btn" class="icon-btn" title="Close" data-i18n-title="settingsClose">✕</button>
-      </div>
-      <div class="settings-section">
-        <h3 class="settings-section-title" data-i18n="settingsInterface">Interface</h3>
-        <div class="settings-row">
-          <label for="settings-lang" class="settings-label" data-i18n="settingsLanguage">Language</label>
-          <select id="settings-lang" class="settings-select"></select>
-        </div>
-        <div class="settings-row">
-          <label for="settings-theme" class="settings-label" data-i18n="settingsTheme">Theme</label>
-          <select id="settings-theme" class="settings-select"></select>
-        </div>
-      </div>
-      <div class="settings-section" id="settings-default-app-section">
-        <h3 class="settings-section-title" data-i18n="settingsDefaultApp">Default App</h3>
-        <div class="settings-row">
-          <button id="settings-default-btn" class="settings-btn" data-i18n="settingsSetDefault">Set as default PDF viewer</button>
-        </div>
-      </div>
-    </div>
+  <div id="ctx-menu" class="ctx-menu flyout hidden" role="menu">
+    <button type="button" id="ctx-copy" class="menu-entry" role="menuitem"><span class="menu-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="5" y="5" width="9" height="9.5" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M11 3V2.5A1.5 1.5 0 0 0 9.5 1h-6A1.5 1.5 0 0 0 2 2.5v7A1.5 1.5 0 0 0 3.5 11H5" stroke="currentColor" stroke-width="1.3"/></svg></span><span class="menu-label" data-i18n="ctxCopy">Copy</span><span class="shortcut">Ctrl+C</span></button>
   </div>
   <!-- Toast notification -->
   <div id="toast" class="toast hidden"></div>

@@ -5,6 +5,7 @@ import { ToolRail, type RailTool } from "./rail";
 import { splitPath } from "./titlebar";
 import { renderPageThumbnail } from "./thumbnails";
 import { Sheet } from "./sheet";
+import { Toaster, type ToastOptions } from "./toast";
 import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from "./shortcuts";
 import { CompressModal } from "./compress-modal";
 import { PrintModal } from "./print-modal";
@@ -20,7 +21,7 @@ import { Slideshow } from "./slideshow";
 import { fileNameOf, defaultMergedName } from "./merge-list";
 import { errorText, isPrintCancelled, describeLoadError } from "./print-errors";
 import { runPrintSession, failureReport, fileName } from "./print-session";
-import { getTranslations, applyTranslationsToDOM } from "./i18n";
+import { getTranslations, applyTranslationsToDOM, plural } from "./i18n";
 import { AnnotationStore } from "./annotation-store";
 import { AnnotationHistory } from "./annotation-history";
 import {
@@ -48,6 +49,7 @@ import {
   splitPdf,
   mergePdfs,
   pickDirectoryDialog,
+  showInFolder,
 } from "./tauri-bridge";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { tempDir, basename } from "@tauri-apps/api/path";
@@ -319,17 +321,16 @@ async function runPrintMode(): Promise<void> {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
+const toaster = new Toaster(document.getElementById("toast")!);
 
-function showToast(msg: string, isError = false): void {
-  const toast = document.getElementById("toast")!;
-  toast.textContent = msg;
-  toast.className = `toast${isError ? " error" : ""}`;
-  // Errors stay long enough to be read (and can be dismissed with a click);
-  // a new toast restarts the timer instead of being hidden by an older one.
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.add("hidden"), isError ? 15000 : 3000);
-  toast.onclick = isError ? () => toast.classList.add("hidden") : null;
+/** The translations of the language chosen in Settings. */
+function tr() {
+  return getTranslations(settingsModal.getSettings().language);
+}
+
+function showToast(msg: string, isError = false, extra: Omit<ToastOptions, "message" | "error"> = {}): void {
+  toaster.setLabels({ dismiss: tr().toastDismiss });
+  toaster.show({ message: msg, error: isError, ...extra });
 }
 
 function setDirty(val: boolean): void {
@@ -492,9 +493,17 @@ async function saveFile(forceDialog: boolean): Promise<void> {
     filePath = target;
     refreshDocName();
     setDirty(false);
-    showToast("Saved.");
+    const t = tr();
+    showToast(splitPath(target)[0], false, {
+      lead: t.toastSaved ?? "Saved.",
+      action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void showInFolder(target).catch(() => {}) },
+    });
   } catch (err: unknown) {
-    showToast(`Save failed: ${err}`, true);
+    const t = tr();
+    showToast(errorText(err), true, {
+      lead: t.toastSaveFailed ?? "Could not save.",
+      action: { label: t.btnSaveAs, run: () => void saveFile(true) },
+    });
   }
 }
 
@@ -696,9 +705,7 @@ toolbar.on(async (e) => {
       break;
 
     case "pages":
-      if (viewer.isLoaded() && viewer.document) {
-        pageManagerModal.open(viewer.document, viewer.pageCount);
-      }
+      openPages();
       break;
 
     case "split":
@@ -806,7 +813,7 @@ toolbar.on(async (e) => {
       break;
 
     case "settings":
-      settingsModal.open();
+      openSettings();
       break;
 
     case "annotate-done":
@@ -880,6 +887,13 @@ document.addEventListener("keydown", async (e) => {
 
 // ── Tool rail ─────────────────────────────────────────────────────────────────
 
+/** Back to the document: closes any sheet, Settings and Manage pages. */
+function leavePages(): void {
+  Sheet.closeCurrent();
+  settingsModal.close();
+  pageManagerModal.close();
+}
+
 function setAnnotationMode(on: boolean): void {
   toolbar.setAnnotationMode(on);
   rail.setActive(on ? "annotate" : "read");
@@ -905,28 +919,55 @@ const SHEET_TOOLS: Record<string, RailTool> = {
   "print-modal": "print",
   "slideshow-modal": "present",
 };
+function restoreRail(): void {
+  rail.setActive(toolbar.annotationMode ? "annotate" : "read");
+}
+
 document.addEventListener("sheet-change", (e: Event) => {
   const { id, open } = (e as CustomEvent<{ id: string; open: boolean }>).detail;
   const tool = SHEET_TOOLS[id];
   if (!tool) return;
-  if (open) rail.setActive(tool);
-  else if (rail.current === tool) rail.setActive(toolbar.annotationMode ? "annotate" : "read");
+  if (open) {
+    // A sheet sits beside the document: leave Settings or Manage pages first.
+    settingsModal.close();
+    pageManagerModal.close();
+    rail.setActive(tool);
+  } else if (rail.current === tool) {
+    restoreRail();
+  }
 });
+
+// Manage pages and Settings take over the work area; the rail stays.
+function openPages(): void {
+  if (!viewer.isLoaded() || !viewer.document) return;
+  Sheet.closeCurrent();
+  settingsModal.close();
+  void pageManagerModal.open(viewer.document, viewer.pageCount);
+  rail.setActive("pages");
+}
+
+function openSettings(): void {
+  Sheet.closeCurrent();
+  pageManagerModal.close();
+  settingsModal.open();
+  rail.setActive("settings");
+}
+
+pageManagerModal.onClose(() => { if (rail.current === "pages") restoreRail(); });
+settingsModal.onClose(() => { if (rail.current === "settings") restoreRail(); });
 
 rail.onSelect((tool: RailTool) => {
   switch (tool) {
-    case "read": Sheet.closeCurrent(); setAnnotationMode(false); break;
-    case "annotate": Sheet.closeCurrent(); setAnnotationMode(!toolbar.annotationMode); break;
+    case "read": leavePages(); setAnnotationMode(false); break;
+    case "annotate": leavePages(); setAnnotationMode(!toolbar.annotationMode); break;
     case "sign": sigModal.open(); break;
-    case "pages":
-      if (viewer.isLoaded() && viewer.document) pageManagerModal.open(viewer.document, viewer.pageCount);
-      break;
+    case "pages": openPages(); break;
     case "split": openSplit(); break;
     case "merge": openMergeModal(); break;
     case "compress": if (filePath) compressModal.open(); break;
     case "print": openPrint(); break;
     case "present": openSlideshowModal("first"); break;
-    case "settings": settingsModal.open(); break;
+    case "settings": openSettings(); break;
   }
 });
 
@@ -1049,15 +1090,34 @@ document.getElementById("viewer-scroll")!.addEventListener("wheel", async (e: Wh
 
 // ── Drag-drop ─────────────────────────────────────────────────────────────────
 
+/** Shows what dropping will do: open the file, or merge several. */
+function showDropOverlay(paths: string[]): void {
+  const t = tr();
+  const pdfs = paths.filter(p => p.toLowerCase().endsWith(".pdf"));
+  const merging = mergeModal.isOpen() || pdfs.length >= 2;
+  document.getElementById("drop-file")!.textContent = pdfs.length >= 2
+    ? plural(t, "mergeFilesOne", "mergeFilesOther", pdfs.length)
+    : splitPath(paths[0] ?? "")[0];
+  document.getElementById("drop-title")!.textContent = merging
+    ? (mergeModal.isOpen() ? t.dropAddTitle : t.mergeTitle) ?? ""
+    : t.dropTitle ?? "";
+  document.getElementById("drop-sub")!.textContent = merging ? "" : t.dropSub ?? "";
+  document.getElementById("drop-overlay")!.classList.remove("hidden");
+}
+
+function hideDropOverlay(): void {
+  document.getElementById("drop-overlay")!.classList.add("hidden");
+}
+
 (async () => {
   try {
     await appWindow.onDragDropEvent(async (event) => {
-      if (event.payload.type === "over") {
-        document.body.classList.add("drag-over");
+      if (event.payload.type === "enter") {
+        if (!slideshow.isActive()) showDropOverlay(event.payload.paths);
       } else if (event.payload.type === "leave") {
-        document.body.classList.remove("drag-over");
+        hideDropOverlay();
       } else if (event.payload.type === "drop") {
-        document.body.classList.remove("drag-over");
+        hideDropOverlay();
         if (slideshow.isActive()) return; // the slideshow keeps showing its document
         if (mergeModal.isOpen()) {
           // Files dropped while merging are added to the list.
