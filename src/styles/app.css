@@ -4,113 +4,192 @@
   padding: 0;
 }
 
-/* ── Theme tokens ────────────────────────────────────────────────────────────
- * <html data-theme="dark|light"> is set before the first paint by
- * public/theme-boot.js, then kept up to date by src/theme.ts.
- * Dark is the fallback. PDF pages, signature pads and form fields drawn on
- * pages keep their own colours in both themes. */
+/* ── Fonts ──────────────────────────────────────────────────────────────────
+ * Bricolage Grotesque (SIL OFL 1.1, public/fonts/OFL.txt) is the display face
+ * only: welcome headline, sheet and page titles, drop overlay. The
+ * unicode-range keeps other scripts (CJK, Devanagari, Arabic…) on Segoe UI.
+ * All UI text stays in Segoe UI Variable, the Windows system font. */
 
-:root,
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg-app: #1e1e1e;
-  --bg-surface: #2d2d2d;
-  --bg-raised: #262626;
-  --bg-viewer: #121212;
-  --bg-welcome: #121212;
-  --bg-toast: #333;
-  --text: #e8e8e8;
-  --text-strong: #f5f5f5;
-  --text-soft: rgba(232, 232, 232, 0.85);
-  --text-label: #ccc;
-  --text-muted: #aaa;
-  --text-tagline: #999;
-  --text-subtle: #888;
-  --text-faint: #777;
-  --text-disabled: #666;
-  --kbd-text: #bbb;
-  --border: #444;
-  --border-strong: #555;
-  --border-subtle: rgba(255, 255, 255, 0.12);
-  --border-faint: rgba(255, 255, 255, 0.06);
-  --border-dashed: rgba(255, 255, 255, 0.18);
-  --input-bg: rgba(0, 0, 0, 0.3);
-  --input-border: rgba(255, 255, 255, 0.2);
-  --hover: rgba(255, 255, 255, 0.12);
-  --hover-soft: rgba(255, 255, 255, 0.07);
-  --pressed: rgba(255, 255, 255, 0.18);
-  --separator: rgba(255, 255, 255, 0.1);
-  --separator-strong: rgba(255, 255, 255, 0.15);
-  --tile-bg: rgba(255, 255, 255, 0.025);
-  --tile-bg-hover: rgba(255, 255, 255, 0.045);
-  --tile-border: rgba(255, 255, 255, 0.06);
-  --tile-border-hover: rgba(255, 255, 255, 0.1);
-  --kbd-bg: rgba(255, 255, 255, 0.06);
-  --kbd-border: rgba(255, 255, 255, 0.12);
-  --accent-text: #7bb8f0;
-  --accent-text-hover: #a0cfff;
-  --accent-tint: rgba(74, 144, 217, 0.12);
-  --selected-bg: #2a3a52;
-  --danger-text: #e57373;
-  --danger-text-strong: #e74c3c;
-  --warning-text: #e0b354;
-  --shadow: rgba(0, 0, 0, 0.5);
-  --page-shadow: rgba(0, 0, 0, 0.6);
-  --logo-shadow: rgba(0, 0, 0, 0.5);
-  --backdrop: rgba(0, 0, 0, 0.7);
-  --ss-bar-bg: rgba(40, 40, 40, 0.85);
-  --ss-bar-fg: #eee;
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/bricolage-grotesque-latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/bricolage-grotesque-latin-ext.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+/* ── Theme tokens (direction C, "Rider") ────────────────────────────────────
+ * <html data-theme="dark|light"> is set before the first paint by
+ * public/theme-boot.js, then kept up to date by src/theme.ts.
+ * A plum-ink frame (title bar + tool rail) wraps the window in both themes;
+ * crimson, evolved from the logo's red, marks the one primary action, the
+ * active tool and selections. PDF pages, signature pads and form fields drawn
+ * on pages keep their own colours in both themes.
+ * src/__tests__/theme-tokens.test.ts checks the set and its contrast. */
+
+:root,
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg-app: #f3f3f3;
-  --bg-surface: #ffffff;
-  --bg-raised: #f7f7f7;
-  --bg-viewer: #dcdcdc;
-  --bg-welcome: #f7f7f7;
-  --bg-toast: #ffffff;
-  --text: #1f1f1f;
-  --text-strong: #111111;
-  --text-soft: rgba(31, 31, 31, 0.88);
-  --text-label: #333333;
-  --text-muted: #555555;
-  --text-tagline: #555555;
-  --text-subtle: #616161;
-  --text-faint: #666666;
-  --text-disabled: #a0a0a0;
-  --kbd-text: #444444;
-  --border: #d4d4d4;
-  --border-strong: #bdbdbd;
-  --border-subtle: rgba(0, 0, 0, 0.14);
-  --border-faint: rgba(0, 0, 0, 0.07);
-  --border-dashed: rgba(0, 0, 0, 0.25);
-  --input-bg: #ffffff;
-  --input-border: #8a8a8a;
-  --hover: rgba(0, 0, 0, 0.07);
-  --hover-soft: rgba(0, 0, 0, 0.045);
-  --pressed: rgba(0, 0, 0, 0.12);
-  --separator: rgba(0, 0, 0, 0.1);
-  --separator-strong: rgba(0, 0, 0, 0.15);
-  --tile-bg: #ffffff;
-  --tile-bg-hover: #fafafa;
-  --tile-border: rgba(0, 0, 0, 0.09);
-  --tile-border-hover: rgba(0, 0, 0, 0.16);
-  --kbd-bg: #ffffff;
-  --kbd-border: rgba(0, 0, 0, 0.2);
-  --accent-text: #0f62b5;
-  --accent-text-hover: #0a4f94;
-  --accent-tint: rgba(74, 144, 217, 0.14);
-  --selected-bg: #dcebfb;
-  --danger-text: #c62828;
-  --danger-text-strong: #c0392b;
-  --warning-text: #8a5a00;
-  --shadow: rgba(0, 0, 0, 0.16);
-  --page-shadow: rgba(0, 0, 0, 0.25);
-  --logo-shadow: rgba(0, 0, 0, 0.18);
-  --backdrop: rgba(0, 0, 0, 0.35);
-  --ss-bar-bg: rgba(235, 235, 235, 0.9);
-  --ss-bar-fg: #222;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+
+  --frame: #1e1823;            /* title bar + rail */
+  --frame-raised: #2b2331;
+  --frame-hover: rgba(255, 255, 255, 0.08);
+  --frame-text: #f4eff7;
+  --frame-muted: #b1a6b9;      /* 7.5:1 on frame */
+  --brand-on-frame: #ff6f8f;   /* active marker on the frame, 6.5:1 */
+  --focus-on-frame: #f4eff7;
+
+  --brand: #b3133d;            /* evolved from the logo's #B71C1C */
+  --brand-hover: #9b0f34;
+  --on-brand: #ffffff;         /* 6.8:1 */
+  --brand-text: #a3102f;
+  --brand-tint: #fbe8ed;
+
+  --canvas: #f6f4f8;
+  --surface: #ffffff;
+  --viewer: #e8e4eb;
+  --text: #1e1823;
+  --muted: #5d5466;            /* 7.2:1 on surface */
+  --stroke: #e3dee7;
+  --stroke-strong: #8f8597;    /* control borders: 3.6:1 on surface */
+  --stroke-soft: #c9c1cf;      /* dashed drop zones, disabled icons */
+  --hover: rgba(30, 24, 35, 0.06);
+  --pressed: rgba(30, 24, 35, 0.11);
+  --selected: #1e1823;         /* selected tools and segments: ink */
+  --on-selected: #f4eff7;
+  --danger: #b3261e;
+  --danger-tint: #fdecea;
+  --success: #1f7a45;
+  --scrim: rgba(30, 24, 35, 0.35);
+  --focus: #1e1823;
+  --shadow-sheet: -12px 0 32px rgba(30, 24, 35, 0.14);
+  --shadow-page: 0 1px 2px rgba(30, 24, 35, 0.18), 0 10px 30px rgba(30, 24, 35, 0.10);
+  --shadow-flyout: 0 18px 40px rgba(20, 10, 25, 0.22);
+  --shadow-toast: 0 14px 34px rgba(20, 10, 25, 0.35);
+
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --frame: #0f0c12;
+  --frame-raised: #1d1822;
+  --frame-hover: rgba(255, 255, 255, 0.07);
+  --frame-text: #f4eff7;
+  --frame-muted: #a79cae;
+  --brand-on-frame: #ff6f8f;
+  --focus-on-frame: #f4eff7;
+
+  --brand: #f0466b;
+  --brand-hover: #ff6383;
+  --on-brand: #1b0710;         /* 5.3:1 */
+  --brand-text: #ff8ba6;
+  --brand-tint: rgba(240, 70, 107, 0.14);
+
+  --canvas: #18141b;
+  --surface: #211c25;
+  --viewer: #121014;
+  --text: #f4eff7;
+  --muted: #b5abbc;
+  --stroke: #342d3a;
+  --stroke-strong: #786e80;
+  --stroke-soft: #4a4151;
+  --hover: rgba(244, 239, 247, 0.07);
+  --pressed: rgba(244, 239, 247, 0.12);
+  --selected: #f4eff7;         /* the frame is too close to dark surfaces: invert */
+  --on-selected: #0f0c12;
+  --danger: #ff8a80;
+  --danger-tint: rgba(255, 138, 128, 0.12);
+  --success: #7ee2a8;
+  --scrim: rgba(0, 0, 0, 0.5);
+  --focus: #f4eff7;
+  --shadow-sheet: -12px 0 32px rgba(0, 0, 0, 0.45);
+  --shadow-page: 0 1px 3px rgba(0, 0, 0, 0.5), 0 10px 30px rgba(0, 0, 0, 0.4);
+  --shadow-flyout: 0 18px 40px rgba(0, 0, 0, 0.5);
+  --shadow-toast: 0 14px 34px rgba(0, 0, 0, 0.55);
+}
+
+/* Legacy names, mapped onto the C tokens while the components move over. */
+:root {
+  --bg-app: var(--canvas);
+  --bg-surface: var(--surface);
+  --bg-raised: var(--canvas);
+  --bg-viewer: var(--viewer);
+  --bg-welcome: var(--canvas);
+  --bg-toast: var(--frame);
+  --text-strong: var(--text);
+  --text-soft: var(--text);
+  --text-label: var(--text);
+  --text-muted: var(--muted);
+  --text-tagline: var(--muted);
+  --text-subtle: var(--muted);
+  --text-faint: var(--muted);
+  --text-disabled: var(--muted);
+  --kbd-text: var(--muted);
+  --border: var(--stroke);
+  --border-strong: var(--stroke-strong);
+  --border-subtle: var(--stroke);
+  --border-faint: var(--stroke);
+  --border-dashed: var(--stroke-soft);
+  --input-bg: var(--surface);
+  --input-border: var(--stroke-strong);
+  --hover-soft: var(--hover);
+  --separator: var(--stroke);
+  --separator-strong: var(--stroke);
+  --tile-bg: var(--surface);
+  --tile-bg-hover: var(--canvas);
+  --tile-border: var(--stroke);
+  --tile-border-hover: var(--stroke-strong);
+  --kbd-bg: var(--surface);
+  --kbd-border: var(--stroke-strong);
+  --accent-text: var(--brand-text);
+  --accent-text-hover: var(--brand-hover);
+  --accent-tint: var(--brand-tint);
+  --selected-bg: var(--brand-tint);
+  --danger-text: var(--danger);
+  --danger-text-strong: var(--danger);
+  --warning-text: var(--muted);
+  --shadow: rgba(20, 10, 25, 0.22);
+  --page-shadow: rgba(20, 10, 25, 0.3);
+  --logo-shadow: rgba(20, 10, 25, 0.3);
+  --backdrop: var(--scrim);
+  --ss-bar-bg: rgba(30, 24, 35, 0.9);
+  --ss-bar-fg: #f4eff7;
+}
+
+/* Windows high contrast: the frame, crimson and tints give way to system colours. */
+@media (forced-colors: active) {
+  :root, :root[data-theme="light"], :root[data-theme="dark"] {
+    --frame: Canvas;
+    --frame-raised: Canvas;
+    --frame-text: CanvasText;
+    --frame-muted: CanvasText;
+    --brand-on-frame: Highlight;
+    --brand: ButtonText;
+    --on-brand: ButtonFace;
+    --brand-text: LinkText;
+    --brand-tint: Canvas;
+    --selected: Highlight;
+    --on-selected: HighlightText;
+    --focus: Highlight;
+    --focus-on-frame: Highlight;
+  }
 }
 
 body.drag-over::after {
@@ -132,8 +211,9 @@ html, body {
   height: 100%;
   background: var(--bg-app);
   color: var(--text);
-  font-family: system-ui, -apple-system, sans-serif;
-  font-size: 13px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 20px;
   overflow: hidden;
 }
 
