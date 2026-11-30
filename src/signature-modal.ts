@@ -8,8 +8,6 @@ import type { Translations } from "./i18n";
 /** base64 PNG (no data: prefix) and its pixel size. */
 type SignatureReadyHandler = (imageData: string, width: number, height: number) => void;
 
-export { signatureStampSize } from "./signature-ink";
-
 /** The exported signature PNG has this many pixels per pad CSS px (sharp in print and at high zoom). */
 const EXPORT_SCALE = 3;
 /** Pad size (px) of the strokes saved by versions before saved signatures existed. */
@@ -93,6 +91,7 @@ export class SignatureModal {
     this.renderSavedList();
     this.sheet.open(this.canvas);
     this.fitCanvas();
+    this.redraw(); // the last signature is not left on the pad
   }
 
   // ── Canvas size and rendering ───────────────────────────────────────────
@@ -218,6 +217,10 @@ export class SignatureModal {
   private onSavedCardClick(id: string, imageDataUrl: string): void {
     this.selectedSavedId = id;
     this.strokes = [];
+    // Nothing to place until this image has loaded (its size sets the stamp's)
+    this.padImage = null;
+    this.hasContent = false;
+    this.redraw();
     this.updateSelectedCard();
 
     // Draw the saved image on the canvas

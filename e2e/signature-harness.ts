@@ -5,9 +5,9 @@
 // Not part of the app build.
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import * as sigModule from "../src/signature-modal";
 import { SignatureModal } from "../src/signature-modal";
 import { SignatureStore } from "../src/signature-store";
+import { signatureStampSize } from "../src/signature-ink";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -141,12 +141,8 @@ const harness = {
     harness.padW = r.width; harness.padH = r.height;
     return { x: r.left, y: r.top, w: r.width, h: r.height };
   },
-  /** Size the app gives a placed signature, in PDF points (150 × 60 before the fix). */
-  stampSize(imgW: number, imgH: number): { width: number; height: number } {
-    const fn = (sigModule as Record<string, unknown>).signatureStampSize as
-      ((w: number, h: number) => { width: number; height: number }) | undefined;
-    return fn ? fn(imgW, imgH) : { width: 150, height: 60 };
-  },
+  /** Size the app gives a placed signature, in PDF points. */
+  stampSize: (imgW: number, imgH: number) => signatureStampSize(imgW, imgH),
   measurePad(path: Pt[]) {
     harness.padRect();
     const k = canvas.width / harness.padW, ky = canvas.height / harness.padH;

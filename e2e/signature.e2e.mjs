@@ -136,6 +136,15 @@ if (stage === "draw") {
   }
   writeFileSync(join(out, "stamp.json"), JSON.stringify({ pad: padSize, stamps }, null, 2));
 
+  // Reopening the sheet after placing a signature starts from an empty pad.
+  {
+    await page.evaluate(() => window.sigHarness.open());
+    const ink = await page.evaluate(() => window.sigHarness.measurePad([[0, 0], [1, 1]]).inkPixels);
+    const r = { name: "reopen", surface: "pad", miss: 0, stray: ink ? 99 : 0, inkPixels: ink };
+    results.push(r);
+    console.log(`${"reopen".padEnd(13)} pad empty: ${ink === 0} (${ink} ink px)${fail(r) ? "  ✗" : "  ✓"}`);
+  }
+
   // Coalesced pointer events: Windows (WebView2) hands a fast stroke over as
   // one pointermove per frame, with the intermediate points only in
   // getCoalescedEvents(). Replay the zigzag that way.
