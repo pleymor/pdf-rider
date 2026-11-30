@@ -1262,4 +1262,47 @@ mod tests {
 
         let _ = std::fs::remove_file(&tmp);
     }
+
+    /// Stamping step of the signature end-to-end check (`npm run e2e:signature`):
+    /// reads `stamp.json` in `SIG_STAMP_DIR` (written by e2e/signature.e2e.mjs)
+    /// and stamps each placed signature PNG into a one-page PDF with the same
+    /// writer the app uses on save. Ignored: it only runs when asked for.
+    #[test]
+    #[ignore]
+    fn stamp_signature_fixtures() {
+        use lopdf::dictionary;
+        let Ok(dir) = std::env::var("SIG_STAMP_DIR") else { return };
+        let dir = std::path::PathBuf::from(dir);
+        let spec: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("stamp.json")).unwrap()).unwrap();
+        for s in spec["stamps"].as_array().unwrap() {
+            let png = std::fs::read(dir.join(s["png"].as_str().unwrap())).unwrap();
+            let (mut doc, _cat_id) = make_doc_with_catalog();
+            let cs_id = doc.add_object(Object::Stream(Stream::new(dictionary! {}, b"q Q".to_vec())));
+            let page_id = doc.add_object(dictionary! {
+                b"Type" => Object::Name(b"Page".to_vec()),
+                b"MediaBox" => Object::Array(vec![0.into(), 0.into(), 300.into(), 200.into()]),
+                b"Contents" => Object::Reference(cs_id),
+                b"Resources" => Object::Dictionary(lopdf::Dictionary::new()),
+            });
+            let pages_id = {
+                let cat = doc.get_object(catalog_id(&doc).unwrap()).unwrap().as_dict().unwrap();
+                cat.get(b"Pages").unwrap().as_reference().unwrap()
+            };
+            if let Ok(Object::Dictionary(ref mut d)) = doc.get_object_mut(pages_id) {
+                d.set("Kids", Object::Array(vec![Object::Reference(page_id)]));
+                d.set("Count", Object::Integer(1));
+            }
+            let ann = Annotation::Signature(SignatureAnnotation {
+                page: 1,
+                x: s["x"].as_f64().unwrap(),
+                y: s["y"].as_f64().unwrap(),
+                width: s["width"].as_f64().unwrap(),
+                height: s["height"].as_f64().unwrap(),
+                image_data: base64::engine::general_purpose::STANDARD.encode(&png),
+            });
+            write_annotations_for_page(&mut doc, page_id, &[ann], None).unwrap();
+            doc.save(dir.join(s["pdf"].as_str().unwrap())).unwrap();
+        }
+    }
 }

@@ -1,0 +1,209 @@
+#!/usr/bin/env node
+// End-to-end check that the signature pad follows the hand.
+//
+// Draws known shapes (a tight loop, a sharp zigzag, a small circle, a fast
+// handwriting-like path) on the real Sign sheet in Chromium with real pointer
+// events, then measures the ink against the input path on the pad and in the
+// PNG that "Place on page" emits. With --stage stamp it measures the PDFs that
+// the Rust writer stamped from those PNGs (see `npm run e2e:signature`).
+//
+//   node e2e/signature.e2e.mjs --out DIR [--stage draw|stamp] [--dpr 1.5]
+//
+// Exit code 1 when a shape deviates beyond the tolerances below.
+import { createServer } from "vite";
+import { chromium } from "playwright-core";
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { resolve, join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const arg = (name, def) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 ? process.argv[i + 1] : def;
+};
+const out = resolve(arg("out", join(root, "e2e", "out")));
+const stage = arg("stage", "draw");
+const dpr = Number(arg("dpr", "1.5"));
+mkdirSync(out, { recursive: true });
+
+/** Tolerances, in pad CSS px. */
+const MAX_MISS = 1.5;   // every point of the input path has ink this close
+const MAX_STRAY = 3.5;  // no ink farther than this from the path (pen half-width 2 + 1.5)
+
+// ── Shapes (pad CSS px, origin = shape centre) ───────────────────────────────
+
+const resample = (pts, step) => {
+  const res = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / step));
+    for (let s = 1; s <= n; s++) res.push([ax + ((bx - ax) * s) / n, ay + ((by - ay) * s) / n]);
+  }
+  return res;
+};
+const curve = (f, t0, t1, n) => Array.from({ length: n + 1 }, (_, i) => f(t0 + ((t1 - t0) * i) / n));
+
+const SHAPES = {
+  // Two cursive "e"-like loops (prolate cycloid), each about 12 px across.
+  "tight-loop": curve((t) => [3 * t - 6 * Math.sin(t) - 18, -6 * Math.cos(t)], 0, 4 * Math.PI, 160),
+  // Sharp zigzag: 6 teeth, 10 px apart, 24 px tall, sampled every 2 px.
+  "zigzag": resample(Array.from({ length: 13 }, (_, i) => [-60 + i * 10, i % 2 ? -12 : 12]), 2),
+  // Small closed circle, radius 8 px.
+  "small-circle": curve((t) => [8 * Math.cos(t), 8 * Math.sin(t)], 0, 2 * Math.PI, 60),
+  // Fast handwriting: wide loops, a cusp and a sharp V, sampled every ~4 px
+  // like a quick mouse stroke.
+  "handwriting": resample([
+    ...curve((t) => [5 * t - 12 * Math.sin(t) - 90, -14 * Math.cos(t) + 4], 0, 6 * Math.PI, 90),
+    [10, 30], [24, -24], [38, 30], [60, -10],
+  ], 4),
+};
+
+// ── Run ──────────────────────────────────────────────────────────────────────
+
+const server = await createServer({ root, configFile: join(root, "vite.config.ts"), server: { port: 5199, strictPort: false }, logLevel: "error" });
+await server.listen();
+const base = server.resolvedUrls.local[0];
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
+const ctx = await browser.newContext({ viewport: { width: 900, height: 700 }, deviceScaleFactor: dpr });
+const page = await ctx.newPage();
+page.on("pageerror", (e) => console.error("page error:", e.message));
+await page.route("**/__stamp/**", (route) => {
+  const f = join(out, decodeURIComponent(new URL(route.request().url()).pathname.split("/__stamp/")[1]));
+  route.fulfill({ status: 200, contentType: "application/pdf", body: readFileSync(f) });
+});
+await page.goto(`${base}e2e/signature-harness.html`);
+await page.waitForFunction(() => window.sigHarness?.ready);
+
+const savePng = (name, dataUrl) => writeFileSync(join(out, name), Buffer.from(dataUrl.split(",")[1], "base64"));
+
+/** Draw the input path (red, 0.6 px) over an image of the ink for the evidence files. */
+async function overlay(dataUrl, path, padW, padH) {
+  return page.evaluate(async ({ dataUrl, path, padW, padH }) => {
+    const img = new Image();
+    await new Promise((ok) => { img.onload = ok; img.src = dataUrl; });
+    const scale = 4;
+    const c = document.createElement("canvas");
+    c.width = padW * scale; c.height = padH * scale;
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, 0, 0, c.width, c.height);
+    g.strokeStyle = "rgba(230,0,0,.9)"; g.lineWidth = 1.2; g.beginPath();
+    path.forEach(([x, y], i) => (i ? g.lineTo(x * scale, y * scale) : g.moveTo(x * scale, y * scale)));
+    g.stroke();
+    return c.toDataURL("image/png");
+  }, { dataUrl, path, padW, padH });
+}
+
+const results = [];
+const fail = (r) => r.miss > MAX_MISS || r.stray > MAX_STRAY;
+const fmt = (r) => `miss ${r.miss.toFixed(2)} px, stray ${r.stray.toFixed(2)} px${fail(r) ? "  ✗" : "  ✓"}`;
+
+if (stage === "draw") {
+  const stamps = [];
+  let padSize = null;
+  for (const [name, shape] of Object.entries(SHAPES)) {
+    await page.evaluate(() => { window.sigHarness.placed = null; window.sigHarness.open(); });
+    const pad = await page.evaluate(() => window.sigHarness.padRect());
+    padSize = { w: pad.w, h: pad.h };
+    const cx = pad.w / 2, cy = pad.h / 2 - 10;
+    const path = shape.map(([x, y]) => [x + cx, y + cy]);
+
+    await page.mouse.move(pad.x + path[0][0], pad.y + path[0][1]);
+    await page.mouse.down();
+    for (const [x, y] of path.slice(1)) await page.mouse.move(pad.x + x, pad.y + y);
+    await page.mouse.up();
+    await page.waitForTimeout(50);
+
+    const onPad = await page.evaluate((p) => window.sigHarness.measurePad(p), path);
+    const padImg = await page.evaluate(() => window.sigHarness.padPng());
+    savePng(`${name}-pad.png`, await overlay(padImg, path, pad.w, pad.h));
+
+    await page.click("#sig-place-btn");
+    const placed = await page.evaluate((p) => window.sigHarness.measurePlaced(p), path);
+    const b64 = await page.evaluate(() => window.sigHarness.placed);
+    writeFileSync(join(out, `${name}-placed.png`), Buffer.from(b64, "base64"));
+    savePng(`${name}-placed-overlay.png`, await overlay(`data:image/png;base64,${b64}`, path, pad.w, pad.h));
+
+    const size = await page.evaluate(([w, h]) => window.sigHarness.stampSize(w, h), [placed.w, placed.h]);
+    stamps.push({ name, png: `${name}-placed.png`, pdf: `${name}-stamped.pdf`, x: 40, y: 40, ...size });
+
+    results.push({ name, surface: "pad", ...onPad });
+    results.push({ name, surface: "placed PNG", ...placed });
+    console.log(`${name.padEnd(13)} pad ${onPad.w}×${onPad.h}: ${fmt(onPad)}`);
+    console.log(`${"".padEnd(13)} placed PNG ${placed.w}×${placed.h}: ${fmt(placed)}`);
+  }
+  writeFileSync(join(out, "stamp.json"), JSON.stringify({ pad: padSize, stamps }, null, 2));
+
+  // Coalesced pointer events: Windows (WebView2) hands a fast stroke over as
+  // one pointermove per frame, with the intermediate points only in
+  // getCoalescedEvents(). Replay the zigzag that way.
+  {
+    await page.evaluate(() => window.sigHarness.open());
+    const pad = await page.evaluate(() => window.sigHarness.padRect());
+    const path = SHAPES.zigzag.map(([x, y]) => [x + pad.w / 2, y + pad.h / 2 - 10]);
+    await page.evaluate(({ path, pad }) => {
+      const cv = document.getElementById("signature-canvas");
+      const ev = (type, [x, y], extra = {}) => new PointerEvent(type, {
+        pointerId: 1, pointerType: "mouse", isPrimary: true, bubbles: true, cancelable: true,
+        clientX: pad.x + x, clientY: pad.y + y, buttons: type === "pointerup" ? 0 : 1, pressure: 0.5, ...extra,
+      });
+      cv.dispatchEvent(ev("pointerdown", path[0]));
+      // One frame every 8 input points: only the last one is the event itself.
+      for (let i = 1; i < path.length; i += 8) {
+        const batch = path.slice(i, i + 8);
+        const coalesced = batch.map((p) => ev("pointermove", p));
+        cv.dispatchEvent(ev("pointermove", batch[batch.length - 1], { coalescedEvents: coalesced }));
+      }
+      cv.dispatchEvent(ev("pointerup", path[path.length - 1]));
+    }, { path, pad });
+    await page.waitForTimeout(50);
+    const r = await page.evaluate((p) => window.sigHarness.measurePad(p), path);
+    savePng(`coalesced-zigzag-pad.png`, await overlay(await page.evaluate(() => window.sigHarness.padPng()), path, pad.w, pad.h));
+    results.push({ name: "coalesced-zigzag", surface: "pad", ...r });
+    console.log(`${"coalesced".padEnd(13)} pad: ${fmt(r)}`);
+  }
+
+  // A signature saved by an earlier version (410 × 188 PNG) is placed exactly
+  // as saved, at a size that keeps its proportions.
+  {
+    const legacy = await page.evaluate(() => { const u = window.sigHarness.addLegacySaved(); window.sigHarness.placed = null; window.sigHarness.open(); return u; });
+    // The newest saved signature is listed first; pick the legacy one by its image.
+    await page.evaluate((u) => {
+      const card = [...document.querySelectorAll(".sig-saved-card[data-sig-id]")].find((c) => c.querySelector("img")?.src === u);
+      card.click();
+    }, legacy);
+    await page.waitForTimeout(100);
+    await page.click("#sig-place-btn");
+    const placed = await page.evaluate(() => window.sigHarness.placed);
+    const size = await page.evaluate(() => window.sigHarness.stampSize(410, 188));
+    const same = placed === legacy.split(",")[1];
+    const ratioOk = Math.abs(size.width / size.height - 410 / 188) < 0.01;
+    const r = { name: "legacy-saved", surface: "placed PNG", miss: same ? 0 : 99, stray: ratioOk ? 0 : 99, unchanged: same, stampSize: size };
+    results.push(r);
+    console.log(`${"legacy saved".padEnd(13)} placed unchanged: ${same}, stamp ${size.width.toFixed(1)}×${size.height.toFixed(1)} pt (aspect kept: ${ratioOk})${fail(r) ? "  ✗" : "  ✓"}`);
+  }
+} else {
+  const { pad, stamps } = JSON.parse(readFileSync(join(out, "stamp.json"), "utf8"));
+  await page.evaluate(() => window.sigHarness.padRect());
+  for (const s of stamps) {
+    if (!existsSync(join(out, s.pdf))) throw new Error(`missing ${s.pdf}: run the Rust stamp step first`);
+    const path = SHAPES[s.name].map(([x, y]) => [x + pad.w / 2, y + pad.h / 2 - 10]);
+    for (const pxPerPt of [2, 8]) {
+      const r = await page.evaluate(({ url, box, path, pxPerPt }) => window.sigHarness.measureStamp(url, box, path, pxPerPt),
+        { url: `/__stamp/${s.pdf}`, box: s, path, pxPerPt });
+      savePng(`${s.name}-stamped-x${pxPerPt}.png`, r.png);
+      delete r.png;
+      results.push({ name: s.name, surface: `stamped PDF ${pxPerPt * 72} dpi`, box: [s.width, s.height], ...r });
+      console.log(`${s.name.padEnd(13)} stamped ${s.width.toFixed(0)}×${s.height.toFixed(0)} pt @${pxPerPt * 72} dpi: ${fmt(r)}`);
+    }
+  }
+}
+
+writeFileSync(join(out, `results-${stage}.json`), JSON.stringify({ dpr, MAX_MISS, MAX_STRAY, results }, null, 2));
+await browser.close();
+await server.close();
+const failed = results.filter(fail);
+console.log(failed.length ? `\nFAIL: ${failed.length} of ${results.length} checks beyond tolerance (miss ≤ ${MAX_MISS}, stray ≤ ${MAX_STRAY} px)` : `\nPASS: ${results.length} checks`);
+process.exit(failed.length ? 1 : 0);
