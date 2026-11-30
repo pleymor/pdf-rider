@@ -10,6 +10,7 @@ import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from ".
 import { CompressModal } from "./compress-modal";
 import { PrintModal } from "./print-modal";
 import { SignatureModal } from "./signature-modal";
+import { signatureStampSize } from "./signature-ink";
 import { SignatureStore } from "./signature-store";
 import { SettingsModal } from "./settings";
 import { ThemeController, SYSTEM_DARK_QUERY } from "./theme";
@@ -83,6 +84,8 @@ let isDirty = false;
 let guardRegistering = false;
 let fitMode: "none" | "fit-width" | "fit-height" = "none";
 let pendingSignature: string | null = null;
+/** Size the pending signature goes on the page at, in PDF points (keeps the image's proportions). */
+let pendingSignatureSize = signatureStampSize(0, 0);
 let editingTextAnn:  TextAnnotation | null = null;
 let editingShapeAnn: RectAnnotation | CircleAnnotation | null = null;
 
@@ -1045,8 +1048,9 @@ document.addEventListener("mousemove", (e: MouseEvent) => {
   sigPreview.style.top  = `${e.clientY}px`;
 });
 
-sigModal.onSignatureReady((imageData: string) => {
+sigModal.onSignatureReady((imageData: string, width: number, height: number) => {
   pendingSignature = imageData;
+  pendingSignatureSize = signatureStampSize(width, height);
   showSigPreview(imageData);
   document.getElementById("viewer-scroll")!.style.cursor = "none";
   showToast("Click on the page to place your signature. Press Esc to cancel.");
@@ -1067,7 +1071,7 @@ document.getElementById("viewer-scroll")!.addEventListener("click", (e: MouseEve
   const y = e.clientY - rect.top;
 
   history.push(store.getAll());
-  const ann = pv.overlay.placeSignature(x, y, pendingSignature, 150, 60);
+  const ann = pv.overlay.placeSignature(x, y, pendingSignature, pendingSignatureSize.width, pendingSignatureSize.height);
   store.add(ann);
   setDirty(true);
 

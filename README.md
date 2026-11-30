@@ -154,6 +154,7 @@ pdf-rider/
 │   ├── sheet.ts                # Side sheet (focus trap, Esc) used by the tools
 │   ├── shortcuts.ts            # Keyboard shortcuts
 │   ├── compress-modal.ts       # Compress sheet (likewise *-modal.ts for each tool)
+│   ├── signature-ink.ts        # Signature pad strokes: point capture and pen rendering
 │   ├── i18n.ts                 # 20-language translation table
 │   ├── i18n-rider*.ts          # Strings added by the redesign, in the 20 languages
 │   └── styles/app.css          # All styles
@@ -168,6 +169,7 @@ pdf-rider/
 │   │   └── pdf/
 │   │       └── compress.rs     # PDF compression logic (lopdf)
 │   └── Cargo.toml
+├── e2e/                        # Browser end-to-end checks (signature pad)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
 ```
@@ -190,6 +192,13 @@ cd src-tauri && cargo clippy -- -D warnings
 
 # TypeScript: type checks (no emit)
 npx tsc --noEmit
+```
+
+After changing the signature pad, also run its end-to-end check. It draws loops, corners and fast strokes on the real pad in Chromium, then measures the ink against the input path on the pad, in the placed image and in a PDF stamped by the Rust writer:
+
+```bash
+npx playwright-core install chromium   # once, or point CHROMIUM at a Chromium binary
+npm run e2e:signature
 ```
 
 ### Branching & commit conventions

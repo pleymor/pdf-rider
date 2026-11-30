@@ -1,134 +1,17 @@
 import { SignatureStore } from "./signature-store";
+import { addPoint, drawStrokes, eventPoints, INK_COLOR, PEN_MIN_WIDTH, PEN_MAX_WIDTH, type Stroke } from "./signature-ink";
 import { Sheet } from "./sheet";
 import { ICON_C_PLUS, ICON_C_CLOSE } from "./icons";
 import { RIDER_EN } from "./i18n-rider";
 import type { Translations } from "./i18n";
 
-type SignatureReadyHandler = (imageData: string) => void;
+/** base64 PNG (no data: prefix) and its pixel size. */
+type SignatureReadyHandler = (imageData: string, width: number, height: number) => void;
 
-// ── Smoothing algorithms (ported from full-rust branch) ──────────────────────
-
-/** Douglas-Peucker polyline simplification. */
-function douglasPeucker(points: [number, number][], epsilon: number): [number, number][] {
-  const n = points.length;
-  if (n <= 2) return points.slice();
-
-  const [ax, ay] = points[0];
-  const [bx, by] = points[n - 1];
-  const lineLen = Math.max(Math.hypot(bx - ax, by - ay), 0.001);
-
-  let maxDist = 0;
-  let maxIdx = 0;
-  for (let i = 1; i < n - 1; i++) {
-    const [px, py] = points[i];
-    const dist = Math.abs((by - ay) * px - (bx - ax) * py + bx * ay - by * ax) / lineLen;
-    if (dist > maxDist) { maxDist = dist; maxIdx = i; }
-  }
-
-  if (maxDist > epsilon) {
-    const left = douglasPeucker(points.slice(0, maxIdx + 1), epsilon);
-    const right = douglasPeucker(points.slice(maxIdx), epsilon);
-    left.pop();
-    return left.concat(right);
-  }
-  return [points[0], points[n - 1]];
-}
-
-/** Smooth point positions with moving average, keeping endpoints fixed. */
-function smoothPoints(points: [number, number][], window: number): [number, number][] {
-  const n = points.length;
-  if (n <= 2) return points.slice();
-  const half = Math.floor(window / 2);
-  const result: [number, number][] = [points[0]];
-  for (let i = 1; i < n - 1; i++) {
-    const start = Math.max(0, i - half);
-    const end = Math.min(n, i + half + 1);
-    let sx = 0, sy = 0;
-    for (let j = start; j < end; j++) { sx += points[j][0]; sy += points[j][1]; }
-    const count = end - start;
-    result.push([sx / count, sy / count]);
-  }
-  result.push(points[n - 1]);
-  return result;
-}
-
-/** Smooth a float array with moving average, keeping endpoints fixed. */
-function smoothValues(values: number[], window: number): number[] {
-  const n = values.length;
-  if (n <= 2) return values.slice();
-  const half = Math.floor(window / 2);
-  const result = [values[0]];
-  for (let i = 1; i < n - 1; i++) {
-    const start = Math.max(0, i - half);
-    const end = Math.min(n, i + half + 1);
-    let sum = 0;
-    for (let j = start; j < end; j++) sum += values[j];
-    result.push(sum / (end - start));
-  }
-  result.push(values[n - 1]);
-  return result;
-}
-
-/** Render strokes with smooth Catmull-Rom splines on an arbitrary canvas context. */
-function renderSmoothStrokes(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  strokes: [number, number][][],
-): void {
-  ctx.clearRect(0, 0, width, height);
-
-  for (const rawPoints of strokes) {
-    if (rawPoints.length < 2) continue;
-
-    let pts = douglasPeucker(rawPoints, 1.0);
-    if (pts.length < 2) continue;
-
-    for (let p = 0; p < 2; p++) pts = smoothPoints(pts, 3);
-    if (pts.length < 2) continue;
-
-    const n = pts.length;
-
-    const rawWidths: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const [dx, dy] = i === 0
-        ? [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]]
-        : i === n - 1
-          ? [pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]]
-          : [pts[i + 1][0] - pts[i - 1][0], pts[i + 1][1] - pts[i - 1][1]];
-      const len = Math.max(Math.hypot(dx, dy), 0.001);
-      const verticality = Math.abs(dy / len);
-      const minW = 0.8;
-      const maxW = 4.0;
-      rawWidths.push(minW + verticality * (maxW - minW));
-    }
-
-    let widths = rawWidths;
-    for (let p = 0; p < 4; p++) widths = smoothValues(widths, 7);
-
-    ctx.strokeStyle = "#0f0f23";
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-
-    for (let i = 0; i < n - 1; i++) {
-      const p0 = i > 0 ? pts[i - 1] : pts[i];
-      const p1 = pts[i];
-      const p2 = pts[i + 1];
-      const p3 = i + 2 < n ? pts[i + 2] : pts[i + 1];
-
-      const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
-      const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
-      const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
-      const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
-
-      ctx.lineWidth = (widths[i] + widths[i + 1]) * 0.5;
-      ctx.beginPath();
-      ctx.moveTo(p1[0], p1[1]);
-      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2[0], p2[1]);
-      ctx.stroke();
-    }
-  }
-}
+/** The exported signature PNG has this many pixels per pad CSS px (sharp in print and at high zoom). */
+const EXPORT_SCALE = 3;
+/** Pad size (px) of the strokes saved by versions before saved signatures existed. */
+const LEGACY_PAD = { w: 480, h: 200 };
 
 // ── SignatureModal ────────────────────────────────────────────────────────────
 
@@ -143,8 +26,16 @@ export class SignatureModal {
   private isDrawing = false;
   private hasContent = false;
 
-  /** All strokes collected so far — each stroke is a list of [x,y] pairs. */
-  private strokes: [number, number][][] = [];
+  /** All strokes collected so far, in pad CSS px. */
+  private strokes: Stroke[] = [];
+  /** Image shown on the pad instead of strokes (a saved signature or an image file). */
+  private padImage: HTMLImageElement | null = null;
+  /** The selected saved signature's stored PNG, emitted as is. */
+  private selectedSavedDataUrl: string | null = null;
+  /** Pad size in CSS px and the device pixel ratio its canvas is sized for. */
+  private padW = 0;
+  private padH = 0;
+  private dpr = 1;
 
   private store: SignatureStore;
   private savedSectionEl: HTMLElement;
@@ -165,6 +56,11 @@ export class SignatureModal {
 
     this.migrateOldStrokes();
     this.initDrawing();
+    // Keep the canvas at the pad's on-screen size × devicePixelRatio (window
+    // resized, moved to another screen, zoom), redrawing what is on it.
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => { if (this.isOpen()) this.fitCanvas(); }).observe(this.canvas);
+    }
     this.bindButtons();
   }
 
@@ -173,32 +69,71 @@ export class SignatureModal {
     const oldStrokes = this.store.consumeOldStrokes();
     if (!oldStrokes || oldStrokes.length === 0) return;
 
-    // Render strokes on an offscreen canvas to produce a base64 image
-    const offscreen = document.createElement("canvas");
-    offscreen.width = this.canvas.width;
-    offscreen.height = this.canvas.height;
-    const offCtx = offscreen.getContext("2d")!;
-    renderSmoothStrokes(offCtx, offscreen.width, offscreen.height, oldStrokes);
-    const dataUrl = offscreen.toDataURL("image/png");
-    this.store.add(dataUrl);
+    // Those strokes were captured in a 480 × 200 px pad.
+    this.store.add(this.exportStrokes(oldStrokes, LEGACY_PAD.w, LEGACY_PAD.h).toDataURL("image/png"));
   }
 
   onSignatureReady(handler: SignatureReadyHandler): void {
     this.handlers.push(handler);
   }
 
-  private emit(imageData: string): void {
-    this.handlers.forEach((h) => h(imageData));
+  private emit(imageData: string, width: number, height: number): void {
+    this.handlers.forEach((h) => h(imageData, width, height));
   }
 
   open(): void {
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.strokes = [];
+    this.padImage = null;
     this.hasContent = false;
     this.selectedSavedId = null;
+    this.selectedSavedDataUrl = null;
     this.saveCheck.checked = true;
     this.renderSavedList();
     this.sheet.open(this.canvas);
+    this.fitCanvas();
+    this.redraw(); // the last signature is not left on the pad
+  }
+
+  // ── Canvas size and rendering ───────────────────────────────────────────
+
+  /** Size the canvas backing store to the pad's CSS size × devicePixelRatio and redraw. */
+  private fitCanvas(): void {
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    if (!w || !h) return;
+    const dpr = window.devicePixelRatio || 1;
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (w === this.padW && h === this.padH && dpr === this.dpr && this.canvas.width === bw && this.canvas.height === bh) return;
+    this.padW = w; this.padH = h; this.dpr = dpr;
+    this.canvas.width = bw;
+    this.canvas.height = bh;
+    this.redraw();
+  }
+
+  /** Redraw the pad from the strokes (or the image) it holds. */
+  private redraw(): void {
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(this.canvas.width / (this.padW || 1), 0, 0, this.canvas.height / (this.padH || 1), 0, 0);
+    if (this.padImage) this.drawFitted(ctx, this.padImage, this.padW, this.padH);
+    else drawStrokes(ctx, this.strokes);
+  }
+
+  /** Draw `img` centred in a w × h box, never upscaled. */
+  private drawFitted(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number): void {
+    const s = Math.min(w / img.width, h / img.height, 1);
+    ctx.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s);
+  }
+
+  /** Render strokes captured in a w × h CSS px pad onto a canvas at EXPORT_SCALE. */
+  private exportStrokes(strokes: Stroke[], w: number, h: number): HTMLCanvasElement {
+    const c = document.createElement("canvas");
+    c.width = Math.round(w * EXPORT_SCALE);
+    c.height = Math.round(h * EXPORT_SCALE);
+    const ctx = c.getContext("2d")!;
+    ctx.setTransform(c.width / w, 0, 0, c.height / h, 0, 0);
+    drawStrokes(ctx, strokes);
+    return c;
   }
 
   close(): void {
@@ -213,10 +148,12 @@ export class SignatureModal {
   }
 
   private clearCanvas(): void {
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.strokes = [];
+    this.padImage = null;
     this.hasContent = false;
     this.selectedSavedId = null;
+    this.selectedSavedDataUrl = null;
+    this.redraw();
     this.updateSelectedCard();
   }
 
@@ -280,20 +217,21 @@ export class SignatureModal {
   private onSavedCardClick(id: string, imageDataUrl: string): void {
     this.selectedSavedId = id;
     this.strokes = [];
+    // Nothing to place until this image has loaded (its size sets the stamp's)
+    this.padImage = null;
+    this.hasContent = false;
+    this.redraw();
     this.updateSelectedCard();
 
     // Draw the saved image on the canvas
     const img = new Image();
     img.onload = () => {
-      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-      const scaleX = this.canvas.width / img.width;
-      const scaleY = this.canvas.height / img.height;
-      const s = Math.min(scaleX, scaleY, 1);
-      const dx = (this.canvas.width - img.width * s) / 2;
-      const dy = (this.canvas.height - img.height * s) / 2;
-      this.ctx.drawImage(img, dx, dy, img.width * s, img.height * s);
+      if (this.selectedSavedId !== id) return; // another choice was made meanwhile
+      this.padImage = img;
       this.hasContent = true;
+      this.redraw();
     };
+    this.selectedSavedDataUrl = imageDataUrl;
     img.src = imageDataUrl;
   }
 
@@ -318,11 +256,25 @@ export class SignatureModal {
 
   // ── Drawing ──────────────────────────────────────────────────────────────
 
-  /** Pointer position in canvas pixels (the canvas may be drawn at another CSS size). */
-  private at(e: PointerEvent): [number, number] {
-    const sx = this.canvas.clientWidth ? this.canvas.width / this.canvas.clientWidth : 1;
-    const sy = this.canvas.clientHeight ? this.canvas.height / this.canvas.clientHeight : 1;
-    return [e.offsetX * sx, e.offsetY * sy];
+  /** Add every sample `e` carries (coalesced ones included) to the current stroke, drawing the new bits. */
+  private capture(e: PointerEvent): void {
+    const stroke = this.strokes[this.strokes.length - 1];
+    if (!stroke) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.strokeStyle = INK_COLOR;
+    ctx.lineWidth = (PEN_MIN_WIDTH + PEN_MAX_WIDTH) / 2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    const last = stroke[stroke.length - 1];
+    ctx.moveTo(last[0], last[1]);
+    let added = false;
+    for (const p of eventPoints(e, this.canvas.getBoundingClientRect())) {
+      if (addPoint(stroke, p)) { ctx.lineTo(p[0], p[1]); added = true; }
+    }
+    if (added) ctx.stroke();
+    ctx.restore();
   }
 
   private initDrawing(): void {
@@ -330,43 +282,35 @@ export class SignatureModal {
 
     this.canvas.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      // If a saved signature was selected, starting to draw means a new signature
-      if (this.selectedSavedId) {
+      this.fitCanvas();
+      // Starting to draw over a saved signature or an image means a new signature
+      if (this.selectedSavedId || this.padImage) {
         this.selectedSavedId = null;
+        this.selectedSavedDataUrl = null;
+        this.padImage = null;
         this.updateSelectedCard();
+        this.redraw();
       }
       this.isDrawing = true;
-      this.canvas.setPointerCapture(e.pointerId);
-      this.strokes.push([this.at(e)]);
-
-      // Start rough preview path
-      this.ctx.beginPath();
-      this.ctx.moveTo(...this.at(e));
-      this.ctx.strokeStyle = "#000";
-      this.ctx.lineWidth = 2;
-      this.ctx.lineCap = "round";
-      this.ctx.lineJoin = "round";
+      try { this.canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+      const r = this.canvas.getBoundingClientRect();
+      this.strokes.push([[e.clientX - r.left, e.clientY - r.top]]);
+      this.hasContent = true;
+      this.redraw(); // shows the dot of a tap right away
     });
 
     this.canvas.addEventListener("pointermove", (e) => {
       if (!this.isDrawing) return;
       e.preventDefault();
-      const current = this.strokes[this.strokes.length - 1];
-      current.push(this.at(e));
-
-      // Rough preview
-      this.ctx.lineTo(...this.at(e));
-      this.ctx.stroke();
-      this.ctx.beginPath();
-      this.ctx.moveTo(...this.at(e));
-      this.hasContent = true;
+      this.capture(e);
     });
 
-    const stopDrawing = (): void => {
+    const stopDrawing = (e: PointerEvent): void => {
       if (!this.isDrawing) return;
+      if (e.type === "pointerup") this.capture(e);
       this.isDrawing = false;
-      // Re-render all strokes with smooth curves
-      renderSmoothStrokes(this.ctx, this.canvas.width, this.canvas.height, this.strokes);
+      // Redraw with the pen: the curve goes through every captured point.
+      this.redraw();
     };
     this.canvas.addEventListener("pointerup", stopDrawing);
     this.canvas.addEventListener("pointercancel", stopDrawing);
@@ -386,7 +330,28 @@ export class SignatureModal {
     document.getElementById("sig-place-btn")!.addEventListener("click", () => {
       if (!this.hasContent) return;
 
-      const dataUrl = this.canvas.toDataURL("image/png");
+      let dataUrl: string, width: number, height: number;
+      if (this.selectedSavedId && this.selectedSavedDataUrl && this.padImage) {
+        // A saved signature goes on the page exactly as it was saved.
+        dataUrl = this.selectedSavedDataUrl;
+        width = this.padImage.naturalWidth; height = this.padImage.naturalHeight;
+      } else {
+        // Drawn strokes (or an image file) rendered at EXPORT_SCALE, not the
+        // screen-sized pad, so the stamp stays sharp at any zoom and DPI.
+        let out: HTMLCanvasElement;
+        if (this.padImage) {
+          out = document.createElement("canvas");
+          out.width = Math.round(this.padW * EXPORT_SCALE);
+          out.height = Math.round(this.padH * EXPORT_SCALE);
+          const octx = out.getContext("2d")!;
+          octx.setTransform(EXPORT_SCALE, 0, 0, EXPORT_SCALE, 0, 0);
+          this.drawFitted(octx, this.padImage, this.padW, this.padH);
+        } else {
+          out = this.exportStrokes(this.strokes, this.padW, this.padH);
+        }
+        dataUrl = out.toDataURL("image/png");
+        width = out.width; height = out.height;
+      }
       const b64 = dataUrl.split(",")[1]; // strip data:image/png;base64,
 
       if (this.selectedSavedId) {
@@ -398,7 +363,7 @@ export class SignatureModal {
       }
 
       this.close();
-      this.emit(b64);
+      this.emit(b64, width, height);
     });
 
     document
@@ -427,14 +392,10 @@ export class SignatureModal {
         const img = new Image();
         img.onload = () => {
           this.clearCanvas();
-          // Scale to fit the canvas while preserving aspect ratio
-          const scaleX = this.canvas.width / img.width;
-          const scaleY = this.canvas.height / img.height;
-          const s = Math.min(scaleX, scaleY, 1);
-          const dx = (this.canvas.width - img.width * s) / 2;
-          const dy = (this.canvas.height - img.height * s) / 2;
-          this.ctx.drawImage(img, dx, dy, img.width * s, img.height * s);
+          // Shown fitted to the pad, aspect ratio kept
+          this.padImage = img;
           this.hasContent = true;
+          this.redraw();
         };
         img.src = dataUrl;
       };
