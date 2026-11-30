@@ -124,7 +124,14 @@ function showDocumentChrome(loaded: boolean): void {
 }
 
 function refreshDocName(): void {
-  titleBar.setDocument(viewer.isLoaded() ? filePath : null);
+  const path = viewer.isLoaded() ? filePath : null;
+  titleBar.setDocument(path);
+  // The document region is named after the file for screen readers.
+  const name = path ? splitPath(path)[0] : "";
+  document.getElementById("doc-heading")!.textContent = name;
+  const scroll = document.getElementById("viewer-scroll")!;
+  if (name) scroll.setAttribute("aria-label", name);
+  else scroll.removeAttribute("aria-label");
 }
 
 async function applyFitMode(): Promise<void> {
@@ -235,6 +242,7 @@ document.getElementById("viewer-scroll")!.addEventListener("focused-page-changed
   slideshow.applyTranslations(t);
   sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
+  fitHeadline();
 }
 settingsModal.onChange(s => {
   themeController.setMode(s.theme);
@@ -251,7 +259,26 @@ settingsModal.onChange(s => {
   slideshow.applyTranslations(t);
   sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
+  fitHeadline();
 });
+
+/**
+ * The welcome headline is set very large; in languages with long words
+ * (Tamil, German…) its longest line may not fit the panel: shrink it until
+ * it does.
+ */
+function fitHeadline(): void {
+  const h = document.querySelector<HTMLElement>(".wl-headline");
+  if (!h || h.offsetParent === null) return;
+  h.style.fontSize = "";
+  let size = parseFloat(getComputedStyle(h).fontSize);
+  while (h.scrollWidth > h.clientWidth + 1 && size > 28) {
+    size -= 2;
+    h.style.fontSize = `${size}px`;
+  }
+}
+window.addEventListener("resize", fitHeadline);
+document.fonts?.ready.then(fitHeadline).catch(() => {});
 
 // ── Startup handling ──────────────────────────────────────────────────────────
 

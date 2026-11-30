@@ -17,12 +17,12 @@ export type RailTool = typeof RAIL_TOOLS[number];
 const DEFS: Record<RailTool, { icon: string; label: keyof Translations; fallback: string }> = {
   read:     { icon: ICON_C_READ,        label: "railRead",            fallback: "Read" },
   annotate: { icon: ICON_FEAT_ANNOTATE, label: "btnAnnotate",         fallback: "Annotate" },
-  sign:     { icon: ICON_FEAT_SIGN,     label: "welcomeFeatSign",     fallback: "Sign" },
+  sign:     { icon: ICON_FEAT_SIGN,     label: "railSign",     fallback: "Sign" },
   pages:    { icon: ICON_FEAT_PAGES,    label: "menuPages",           fallback: "Pages" },
-  split:    { icon: ICON_FEAT_SPLIT,    label: "welcomeFeatSplit",    fallback: "Split" },
-  merge:    { icon: ICON_FEAT_MERGE,    label: "welcomeFeatMerge",    fallback: "Merge" },
-  compress: { icon: ICON_FEAT_COMPRESS, label: "welcomeFeatCompress", fallback: "Compress" },
-  print:    { icon: ICON_FEAT_PRINT,    label: "welcomeFeatPrint",    fallback: "Print" },
+  split:    { icon: ICON_FEAT_SPLIT,    label: "railSplit",    fallback: "Split" },
+  merge:    { icon: ICON_FEAT_MERGE,    label: "railMerge",    fallback: "Merge" },
+  compress: { icon: ICON_FEAT_COMPRESS, label: "railCompress", fallback: "Compress" },
+  print:    { icon: ICON_FEAT_PRINT,    label: "railPrint",    fallback: "Print" },
   present:  { icon: ICON_SLIDESHOW,     label: "railPresent",         fallback: "Present" },
   settings: { icon: ICON_SETTINGS,      label: "menuSettings",        fallback: "Settings" },
 };
@@ -36,6 +36,7 @@ export class ToolRail {
   private active: RailTool = "read";
 
   constructor(private readonly el: HTMLElement) {
+    el.setAttribute("role", "toolbar");
     el.setAttribute("aria-orientation", "vertical");
     for (const tool of RAIL_TOOLS) {
       if (tool === BOTTOM[0]) {

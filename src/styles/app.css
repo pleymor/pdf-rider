@@ -181,8 +181,8 @@
     --frame-text: CanvasText;
     --frame-muted: CanvasText;
     --brand-on-frame: Highlight;
-    --brand: ButtonText;
-    --on-brand: ButtonFace;
+    --brand: Highlight;
+    --on-brand: HighlightText;
     --brand-text: LinkText;
     --brand-tint: Canvas;
     --selected: Highlight;
@@ -564,6 +564,8 @@ body.print-mode .titlebar, body.print-mode .rail, body.print-mode .ctxbar { disp
 
 /* ── Viewer ──────────────────────────────────────────────────────────────── */
 
+#viewer-scroll:focus-visible { outline-offset: -3px; }
+
 #viewer-scroll {
   flex: 1;
   min-width: 0;
@@ -693,6 +695,8 @@ body.print-mode .titlebar, body.print-mode .rail, body.print-mode .ctxbar { disp
 .wl-logo { display: flex; }
 .wl-headline {
   margin: 28px 0 18px;
+  min-width: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   font-family: var(--font-display);
@@ -777,7 +781,7 @@ kbd {
 .dropov::before { content: ""; position: absolute; inset: 14px; border: 2.5px dashed var(--brand-on-frame); border-radius: 22px; }
 .dropov-content { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; color: var(--frame-text); }
 .dropov-content b { font-family: var(--font-display); font-size: 44px; line-height: 1; letter-spacing: -0.03em; font-weight: 800; }
-.dropov-content #drop-sub { color: var(--frame-muted); font-size: 16px; }
+.dropov-content #drop-sub { color: var(--frame-text); opacity: 0.85; font-size: 16px; }
 .dropov-content #drop-sub:empty { display: none; }
 .file-chip {
   display: flex;
@@ -908,7 +912,8 @@ kbd {
 .deleted .page-number { color: var(--danger); text-decoration: line-through; }
 .pm-card-actions { display: flex; opacity: 0; }
 .page-thumbnail-card:hover .pm-card-actions, .page-thumbnail-card:focus-within .pm-card-actions { opacity: 1; }
-.pm-card-actions .icon-btn { width: 28px; height: 28px; }
+.pm-card-actions .icon-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; }
+.pm-card-actions .icon-btn.disabled { opacity: 0.35; }
 .pm-footer {
   min-height: 64px;
   display: flex;
@@ -1450,3 +1455,18 @@ select.field-input option { background: var(--surface); color: var(--text); }
 .slideshow.bg-white .slideshow-esc-hint { color: #5d5466; }
 .slideshow.bg-white .slideshow-esc-hint kbd { color: #1e1823; border-color: #8f8597; }
 .slideshow.idle .slideshow-esc-hint { opacity: 0; }
+
+/* Windows high contrast (forced colors) */
+@media (forced-colors: active) {
+  /* The PDF keeps its own colours; its text layer stays invisible over it. */
+  .page-wrapper, .slideshow-page, .page-thumbnail-canvas-wrapper, .merge-thumb, .part .mini { forced-color-adjust: none; }
+  /* Filled pills and badges: system button colours with a border instead of a fill. */
+  .btn.brand, .btn-primary, .order, .pm-badge, .slideshow-btn.main, .file-chip, .pageflag, .pm-tag {
+    forced-color-adjust: none;
+    background: ButtonFace;
+    color: ButtonText;
+    border: 1px solid ButtonText;
+  }
+  .rail-tool.on, .seg-btn.on, .ib.on, .seg-opt input:checked + span { outline: 2px solid Highlight; outline-offset: -2px; }
+  .card-opt:has(input:checked), .page-thumbnail-card.selected .pm-frame, .sig-saved-card.selected { outline: 2px solid Highlight; }
+}

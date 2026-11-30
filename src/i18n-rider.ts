@@ -1,3 +1,5 @@
+import { RIDER_GROUP_A } from "./i18n-rider-a";
+import { RIDER_GROUP_B } from "./i18n-rider-b";
 // Strings added by the direction C ("Rider") redesign: title bar, tool rail,
 // context bar, side sheets, welcome screen, settings page, toasts. Every key is
 // optional in `Translations`; a language without one falls back to English.
@@ -16,6 +18,11 @@ export interface RiderStrings {
   railTools: string;
   railRead: string;
   railPresent: string;
+  railSign: string;
+  railSplit: string;
+  railMerge: string;
+  railCompress: string;
+  railPrint: string;
   // Context bar
   ctxPageNumber: string;
   ctxUnsaved: string;
@@ -81,7 +88,6 @@ export interface RiderStrings {
   settingsIsDefault: string;
   settingsAbout: string;
   settingsAboutDesc: string;
-  settingsBack: string;
   // Manage pages
   pmSelected: string;
   pmChangesOne: string;
@@ -113,6 +119,11 @@ export const RIDER_EN: RiderStrings = {
   railTools: "Tools",
   railRead: "Read",
   railPresent: "Present",
+  railSign: "Sign",
+  railSplit: "Split",
+  railMerge: "Merge",
+  railCompress: "Compress",
+  railPrint: "Print",
   ctxPageNumber: "Page number",
   ctxUnsaved: "Unsaved changes",
   annSelect: "Select",
@@ -174,7 +185,6 @@ export const RIDER_EN: RiderStrings = {
   settingsIsDefault: "PDF Rider is the default",
   settingsAbout: "About",
   settingsAboutDesc: "Free software under the MIT licence. Display font: Bricolage Grotesque, SIL Open Font License 1.1.",
-  settingsBack: "Back to the document",
   pmSelected: "{n} of {total} selected",
   pmChangesOne: "{n} change waiting:",
   pmChangesOther: "{n} changes waiting:",
@@ -193,5 +203,5 @@ export const RIDER_EN: RiderStrings = {
   slideshowPressEscAfter: "to leave",
 };
 
-/** The other 19 languages; filled in by language below. */
-export const RIDER_TRANSLATIONS: Record<string, Partial<RiderStrings>> = {};
+/** The other 19 languages (src/i18n-rider-a.ts and -b.ts). */
+export const RIDER_TRANSLATIONS: Record<string, Partial<RiderStrings>> = { ...RIDER_GROUP_A, ...RIDER_GROUP_B };

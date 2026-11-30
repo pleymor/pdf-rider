@@ -110,6 +110,7 @@ export class Toolbar {
       // Icon-only controls are named by their tooltip.
       if (!el.textContent?.trim() || el.tagName === "INPUT") el.setAttribute("aria-label", v);
     });
+    if (t.annColorPresets) this.colorGroup.setAttribute("aria-label", t.annColorPresets);
     COLOR_PRESETS.forEach(([, key], i) => {
       const v = t[key];
       if (typeof v === "string") { this.presetBtns[i].title = v; this.presetBtns[i].setAttribute("aria-label", v); }

@@ -2649,6 +2649,8 @@ export function fill(tmpl: string, vars: Record<string, string | number>): strin
 
 /** Updates all elements with data-i18n / data-i18n-title attributes. */
 export function applyTranslationsToDOM(t: Translations): void {
+  // Screen readers and font fallback follow the interface language.
+  document.documentElement.lang = t.lang ?? "en";
   document.querySelectorAll<HTMLElement>("[data-i18n]").forEach(el => {
     const key = el.dataset["i18n"] as keyof Translations;
     const val = key in t ? t[key] : undefined;

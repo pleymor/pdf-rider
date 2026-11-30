@@ -322,7 +322,10 @@ export class PageManagerModal {
     pageNum.className = "page-number";
     pageNum.textContent = String(state.page);
 
-    const rotateBtn = document.createElement("button");
+    // Mouse shortcuts on hover, not controls: an option must not contain
+    // interactive elements. Keyboard users act on the selection (R, Delete,
+    // or the bar), which screen readers reach too.
+    const rotateBtn = document.createElement("span");
     rotateBtn.className = "icon-btn";
     rotateBtn.innerHTML = ICON_ROTATE_CW;
     rotateBtn.title = "Rotate page";
@@ -332,18 +335,20 @@ export class PageManagerModal {
       this.rotateTargets(index);
     });
 
-    const deleteBtn = document.createElement("button");
+    const deleteBtn = document.createElement("span");
     deleteBtn.className = "icon-btn delete-btn";
     deleteBtn.innerHTML = ICON_DELETE;
     deleteBtn.title = "Delete page";
     this._i18nTitle.set(deleteBtn, "pmDeletePage");
     deleteBtn.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (deleteBtn.classList.contains("disabled")) return;
       this.toggleDeleteTargets(index);
     });
 
     const actions = document.createElement("span");
     actions.className = "pm-card-actions";
+    actions.setAttribute("aria-hidden", "true");
     actions.append(rotateBtn, deleteBtn);
     controls.append(pageNum, actions);
     card.append(frame, controls);
@@ -718,12 +723,8 @@ export class PageManagerModal {
     const aliveCount = this.pageStates.filter((s) => !s.deleted).length;
     for (let i = 0; i < this.cards.length; i++) {
       const state = this.pageStates[i];
-      const deleteBtn = this.cards[i].querySelector(
-        ".page-thumbnail-controls .delete-btn",
-      ) as HTMLButtonElement | null;
-      if (deleteBtn) {
-        deleteBtn.disabled = !state.deleted && aliveCount <= 1;
-      }
+      const deleteBtn = this.cards[i].querySelector<HTMLElement>(".page-thumbnail-controls .delete-btn");
+      deleteBtn?.classList.toggle("disabled", !state.deleted && aliveCount <= 1);
     }
   }
 
