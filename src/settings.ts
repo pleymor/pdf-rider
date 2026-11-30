@@ -5,31 +5,37 @@ import {
   registerPrintVerb,
   openDefaultAppsSettings,
 } from "./tauri-bridge";
-import { getTranslations } from "./i18n";
+import { getTranslations, type Translations } from "./i18n";
+import { DEFAULT_THEME_MODE, THEME_MODES, parseThemeMode, type ThemeMode } from "./theme";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface AppSettings {
   language: string; // BCP-47 code, e.g. "fr"
+  theme: ThemeMode; // "auto" follows Windows
 }
 
 // ── Persistence ───────────────────────────────────────────────────────────────
 
-const STORAGE_KEY = "pdf-rider-settings";
-const DEFAULTS: AppSettings = { language: "fr" };
+/** Also read by public/theme-boot.js before the app starts. */
+export const SETTINGS_STORAGE_KEY = "pdf-rider-settings";
+const DEFAULTS: AppSettings = { language: "fr", theme: DEFAULT_THEME_MODE };
 
 export function loadSettings(): AppSettings {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<AppSettings>) };
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (raw) {
+      const s = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<AppSettings>) };
+      return { ...s, theme: parseThemeMode(s.theme) };
+    }
   } catch {
     // ignore parse errors
   }
   return { ...DEFAULTS };
 }
 
-function saveSettings(s: AppSettings): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+export function saveSettings(s: AppSettings): void {
+  localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(s));
 }
 
 // ── Language list (20 most spoken) ────────────────────────────────────────────
@@ -57,6 +63,13 @@ export const LANGUAGES: { code: string; native: string; label: string }[] = [
   { code: "ko", native: "한국어",             label: "Coréen"            },
 ];
 
+/** Translation keys of the theme options (filled by applyTranslationsToDOM). */
+const THEME_LABEL_KEYS = {
+  auto: "settingsThemeAuto",
+  light: "settingsThemeLight",
+  dark: "settingsThemeDark",
+} as const satisfies Record<ThemeMode, keyof Translations>;
+
 // ── Modal ─────────────────────────────────────────────────────────────────────
 
 export class SettingsModal {
@@ -68,6 +81,7 @@ export class SettingsModal {
     this.settings = loadSettings();
     this.backdrop = document.getElementById("settings-modal")!;
     this.populateLangSelect();
+    this.populateThemeSelect();
     this.bind();
   }
 
@@ -97,6 +111,16 @@ export class SettingsModal {
       const opt = document.createElement("option");
       opt.value = lang.code;
       opt.textContent = `${lang.native} — ${lang.label}`;
+      sel.appendChild(opt);
+    }
+  }
+
+  private populateThemeSelect(): void {
+    const sel = document.getElementById("settings-theme") as HTMLSelectElement;
+    for (const mode of THEME_MODES) {
+      const opt = document.createElement("option");
+      opt.value = mode;
+      opt.dataset["i18n"] = THEME_LABEL_KEYS[mode];
       sel.appendChild(opt);
     }
   }
@@ -137,6 +161,13 @@ export class SettingsModal {
     langSelect.value = this.settings.language;
     langSelect.addEventListener("change", () => {
       this.set("language", langSelect.value);
+    });
+
+    // Theme selector
+    const themeSelect = document.getElementById("settings-theme") as HTMLSelectElement;
+    themeSelect.value = this.settings.theme;
+    themeSelect.addEventListener("change", () => {
+      this.set("theme", parseThemeMode(themeSelect.value));
     });
 
     // Default app button
