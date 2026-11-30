@@ -236,9 +236,10 @@ export class Slideshow {
       for (const a of widgets) {
         if (a.subtype !== "Widget" || !a.fieldName || !src.formValues.has(a.fieldName)) continue;
         const v = src.formValues.get(a.fieldName)!;
-        let value: string | boolean = v;
-        if (a.checkBox) value = v === "true";
-        else if (a.radioButton) value = v === (a.exportValue ?? "true");
+        // Radio buttons are left as saved: the viewer stores the same "true"
+        // for whichever button of a group was clicked, so the choice is unknown.
+        if (a.radioButton) continue;
+        const value: string | boolean = a.checkBox ? v === "true" : v;
         src.doc.annotationStorage.setValue(a.id, { value });
       }
     } catch {
@@ -249,14 +250,14 @@ export class Slideshow {
   // ── Control bar ─────────────────────────────────────────────────────────────
 
   private updateBar(s: SlideshowState): void {
-    this.counter.textContent = s.isLast && s.paused && s.timed
+    this.counter.textContent = s.ended
       ? `${s.page} / ${s.pageCount} · ${this.t?.slideshowEnded ?? "End of the document"}`
       : `${s.page} / ${s.pageCount}`;
     this.buttons.prev.disabled = s.isFirst;
     this.buttons.next.disabled = s.isLast;
     const pause = this.buttons["toggle-pause"];
     pause.classList.toggle("hidden", !s.timed);
-    pause.disabled = s.paused && s.isLast;
+    pause.disabled = s.ended;
     pause.innerHTML = s.paused ? ICON_PLAY : ICON_PAUSE;
     pause.title = s.paused
       ? (this.t?.slideshowResume ?? "Resume (P)")

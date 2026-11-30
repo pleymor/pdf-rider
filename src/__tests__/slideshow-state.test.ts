@@ -262,6 +262,33 @@ describe("SlideshowController — timed mode", () => {
     c.stop();
   });
 
+  it("reports ended only when the timer has nowhere to go", () => {
+    const { c } = make(2, 1, true, 1);
+    c.start();
+    c.pause();
+    expect(c.state.ended).toBe(false); // paused by the user, can resume
+    c.resume();
+    vi.advanceTimersByTime(1000);
+    expect(c.state.ended).toBe(true);
+  });
+
+  it("with loop on, pausing on the last page is not the end", () => {
+    const { c } = make(2, 2, true, 1, true);
+    c.start();
+    c.pause();
+    expect(c.state.paused).toBe(true);
+    expect(c.state.ended).toBe(false);
+    c.resume();
+    expect(c.state.paused).toBe(false);
+    c.stop();
+  });
+
+  it("never reports ended in manual mode", () => {
+    const { c } = make(2, 2, false);
+    c.start();
+    expect(c.state.ended).toBe(false);
+  });
+
   it("togglePause does nothing in manual mode", () => {
     const { c } = make(5, 1, false);
     c.start();

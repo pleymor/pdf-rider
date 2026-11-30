@@ -81,6 +81,8 @@ export interface SlideshowState {
   timed: boolean;
   /** Timed mode only: the timer is not running (paused by the user, or the last page was reached). */
   paused: boolean;
+  /** Timed mode only: stopped on the last page with nothing left to advance to (no loop). */
+  ended: boolean;
 }
 
 /**
@@ -118,6 +120,7 @@ export class SlideshowController {
       isLast: this.page >= this.pageCount,
       timed: this.timed,
       paused: this.timed && this.paused,
+      ended: this.timed && this.paused && this.atEnd(),
     };
   }
 
