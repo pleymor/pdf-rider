@@ -200,6 +200,80 @@
       </div>
     </div>
   </div>
+  <!-- Slideshow start dialog -->
+  <div id="slideshow-modal" class="modal-backdrop hidden">
+    <form id="slideshow-form" class="modal-box slideshow-box" role="dialog" aria-modal="true" aria-labelledby="slideshow-title-span">
+      <div class="modal-header">
+        <span id="slideshow-title-span" data-i18n="slideshowTitle">Slideshow</span>
+        <button type="button" id="slideshow-close-btn" class="icon-btn" title="Cancel" data-i18n-title="slideshowClose">✕</button>
+      </div>
+      <fieldset class="slideshow-group">
+        <legend data-i18n="slideshowStartFrom">Start from</legend>
+        <label class="split-mode-option">
+          <input type="radio" name="slideshow-start" value="first" checked />
+          <span data-i18n="slideshowFromFirst">First page</span>
+        </label>
+        <label class="split-mode-option">
+          <input type="radio" name="slideshow-start" value="current" />
+          <span id="slideshow-from-current">Current page</span>
+        </label>
+      </fieldset>
+      <fieldset class="slideshow-group">
+        <legend data-i18n="slideshowBackground">Background</legend>
+        <div class="slideshow-row">
+          <label class="split-mode-option">
+            <input type="radio" name="slideshow-bg" value="black" checked />
+            <span class="slideshow-swatch slideshow-swatch-black" aria-hidden="true"></span>
+            <span data-i18n="slideshowBgBlack">Black</span>
+          </label>
+          <label class="split-mode-option">
+            <input type="radio" name="slideshow-bg" value="white" />
+            <span class="slideshow-swatch slideshow-swatch-white" aria-hidden="true"></span>
+            <span data-i18n="slideshowBgWhite">White</span>
+          </label>
+        </div>
+      </fieldset>
+      <fieldset class="slideshow-group">
+        <legend data-i18n="slideshowAdvance">Next page</legend>
+        <label class="split-mode-option">
+          <input type="radio" name="slideshow-mode" value="manual" checked />
+          <span data-i18n="slideshowManual">Manually (arrows, space, click)</span>
+        </label>
+        <label class="split-mode-option">
+          <input type="radio" name="slideshow-mode" value="timed" />
+          <span data-i18n="slideshowTimedPrefix">Automatically every</span>
+          <input type="number" id="slideshow-interval" class="split-every-input" value="5" min="1" max="3600" step="1" />
+          <span data-i18n="slideshowTimedSuffix">seconds</span>
+        </label>
+        <label class="slideshow-loop">
+          <input type="checkbox" id="slideshow-loop" />
+          <span data-i18n="slideshowLoop">Start again after the last page</span>
+        </label>
+      </fieldset>
+      <p class="slideshow-hint" data-i18n="slideshowKeysHint">During the slideshow: arrows, Page Up/Down, space or click to move, Home/End for first/last page, P to pause, Esc to leave.</p>
+      <div class="modal-footer">
+        <button type="button" id="slideshow-cancel-btn" class="btn" data-i18n="slideshowCancelBtn">Cancel</button>
+        <button type="submit" id="slideshow-start-btn" class="btn btn-primary" data-i18n="slideshowStartBtn">Start</button>
+      </div>
+    </form>
+  </div>
+  <!-- Slideshow (fullscreen) -->
+  <div id="slideshow" class="slideshow hidden" aria-hidden="true">
+    <div class="slideshow-stage">
+      <div class="slideshow-page">
+        <canvas class="slideshow-canvas"></canvas>
+        <canvas class="slideshow-annotations"></canvas>
+      </div>
+    </div>
+    <div class="slideshow-bar" role="toolbar" aria-label="Slideshow">
+      <button type="button" class="slideshow-btn" data-action="prev"></button>
+      <span class="slideshow-counter" aria-live="polite"></span>
+      <button type="button" class="slideshow-btn" data-action="next"></button>
+      <button type="button" class="slideshow-btn" data-action="toggle-pause"></button>
+      <span class="slideshow-bar-sep" aria-hidden="true"></span>
+      <button type="button" class="slideshow-btn" data-action="exit"></button>
+    </div>
+  </div>
   <!-- Merge modal -->
   <div id="merge-modal" class="modal-backdrop hidden">
     <div class="modal-box merge-box" role="dialog" aria-modal="true" aria-labelledby="merge-title-span">

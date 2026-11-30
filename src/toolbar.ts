@@ -22,6 +22,7 @@ import {
   ICON_ALIGN_RIGHT,
   ICON_FIT_WIDTH,
   ICON_FIT_HEIGHT,
+  ICON_SLIDESHOW,
 } from "./icons";
 
 type ToolbarEvent =
@@ -46,6 +47,7 @@ type ToolbarEvent =
   | { type: "split" }
   | { type: "merge" }
   | { type: "print" }
+  | { type: "slideshow"; from: "first" | "current" }
   | { type: "settings" }
   | { type: "undo" }
   | { type: "redo" };
@@ -257,6 +259,9 @@ export class Toolbar {
           { label: "menuFitHeight", action: () => this.emit({ type: "fit-height" }), requiresDoc: true },
           null,
           { label: "menuRotate", action: () => this.emit({ type: "rotate" }), requiresDoc: true },
+          null,
+          { label: "menuSlideshowStart", shortcut: "F5", action: () => this.emit({ type: "slideshow", from: "first" }), requiresDoc: true },
+          { label: "menuSlideshowCurrent", shortcut: "Shift+F5", action: () => this.emit({ type: "slideshow", from: "current" }), requiresDoc: true },
         ],
       },
       {
@@ -506,7 +511,11 @@ export class Toolbar {
     this.reg(this.fitHeightBtn, undefined, "ttFitHeight");
     this.fitHeightBtn.addEventListener("click", () => this.emit({ type: "fit-height" }));
 
-    ctx.append(zoomOut, this.zoomInput, zoomIn, this.fitWidthBtn, this.fitHeightBtn, this.sep());
+    const slideshowBtn = this.btn(ICON_SLIDESHOW, "Slideshow (Shift+F5)", "icon-btn");
+    this.reg(slideshowBtn, undefined, "ttSlideshow");
+    slideshowBtn.addEventListener("click", () => this.emit({ type: "slideshow", from: "current" }));
+
+    ctx.append(zoomOut, this.zoomInput, zoomIn, this.fitWidthBtn, this.fitHeightBtn, this.sep(), slideshowBtn, this.sep());
 
     // Annotation mode toggle
     this.modeBtn = this.btn("Annotate", "Annotation mode");
