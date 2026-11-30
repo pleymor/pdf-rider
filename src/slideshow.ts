@@ -173,7 +173,13 @@ export class Slideshow {
     this.renderTask?.cancel();
     this.renderTask = null;
 
-    const page = await src.doc.getPage(pageNum);
+    let page: PDFPageProxy;
+    try {
+      page = await src.doc.getPage(pageNum);
+    } catch {
+      this.pageFailed(seq, pageNum);
+      return;
+    }
     if (seq !== this.renderSeq) return;
     await this.applyFormValues(src, page);
     if (seq !== this.renderSeq) return;
@@ -202,7 +208,9 @@ export class Slideshow {
     try {
       await task.promise;
     } catch {
-      return; // cancelled by a newer page, or the slideshow was closed
+      // Cancelled by a newer page or by leaving (seq moved on), or a page pdf.js cannot draw.
+      this.pageFailed(seq, pageNum);
+      return;
     }
     if (seq !== this.renderSeq) return;
     this.renderTask = null;
@@ -226,6 +234,16 @@ export class Slideshow {
     this.annCanvas.style.height = h;
     this.overlay.syncToPage(pageNum, fit.scale, viewport.height / fit.scale, anns, viewport);
     this.ctl?.pageShown(pageNum); // timed mode: the interval on this page starts now
+  }
+
+  /**
+   * A page that could not be loaded or drawn, while still the current one:
+   * the previous image stays, and timed mode moves on instead of waiting forever.
+   */
+  private pageFailed(seq: number, pageNum: number): void {
+    if (seq !== this.renderSeq) return;
+    this.renderTask = null;
+    this.ctl?.pageShown(pageNum);
   }
 
   /** Puts the viewer's form values in pdf.js' annotation storage so the render shows them. */

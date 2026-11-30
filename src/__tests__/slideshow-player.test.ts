@@ -182,6 +182,26 @@ describe("Slideshow player", () => {
     expect(counter()).toBe("3 / 3 · End of the document");
   });
 
+  it("timed mode moves past a page that fails to render", async () => {
+    const { doc } = fakeDoc();
+    const getPage = doc.getPage;
+    doc.getPage = async () => {
+      const page = await getPage();
+      return { ...page, render: () => ({ promise: Promise.reject(new Error("bad page")), cancel: () => {} }) };
+    };
+    await start({ timed: true, intervalSec: 1 }, doc);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(counter()).toBe("2 / 3");
+  });
+
+  it("timed mode moves past a page that cannot be loaded", async () => {
+    const { doc } = fakeDoc();
+    doc.getPage = () => Promise.reject(new Error("missing page"));
+    await start({ timed: true, intervalSec: 1 }, doc);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(counter()).toBe("2 / 3");
+  });
+
   it("P pauses and resumes timed mode", async () => {
     await start({ timed: true, intervalSec: 1 });
     press("p");
