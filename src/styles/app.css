@@ -1420,16 +1420,12 @@ button.welcome-feature-action:focus-visible {
   padding: 0 0 6px;
 }
 
-.slideshow-bg-group {
-  flex-direction: row;
+.slideshow-row {
+  display: flex;
+  gap: 6px;
 }
 
-.slideshow-bg-group legend {
-  float: left;
-  width: 100%;
-}
-
-.slideshow-bg-group .split-mode-option {
+.slideshow-row .split-mode-option {
   flex: 1;
 }
 
