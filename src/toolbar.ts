@@ -670,7 +670,7 @@ export class Toolbar {
     // Stroke width
     const strokeLabel = document.createElement("span");
     strokeLabel.textContent = "w:";
-    strokeLabel.style.cssText = "color:#aaa;font-size:11px;";
+    strokeLabel.style.cssText = "color:var(--text-muted);font-size:11px;";
 
     this.shapeStrokeInput = document.createElement("input");
     this.shapeStrokeInput.type = "number";

@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PDF Reader</title>
+  <!-- Applies the saved theme before the first paint (see src/theme.ts) -->
+  <script src="/theme-boot.js"></script>
   <link rel="stylesheet" href="/src/styles/app.css" />
 </head>
 <body>
@@ -364,6 +366,10 @@
         <div class="settings-row">
           <label for="settings-lang" class="settings-label" data-i18n="settingsLanguage">Language</label>
           <select id="settings-lang" class="settings-select"></select>
+        </div>
+        <div class="settings-row">
+          <label for="settings-theme" class="settings-label" data-i18n="settingsTheme">Theme</label>
+          <select id="settings-theme" class="settings-select"></select>
         </div>
       </div>
       <div class="settings-section" id="settings-default-app-section">

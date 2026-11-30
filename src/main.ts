@@ -5,6 +5,7 @@ import { PrintModal } from "./print-modal";
 import { SignatureModal } from "./signature-modal";
 import { SignatureStore } from "./signature-store";
 import { SettingsModal } from "./settings";
+import { ThemeController, SYSTEM_DARK_QUERY } from "./theme";
 import { PageManagerModal } from "./page-manager";
 import { SplitModal } from "./split-modal";
 import { MergeModal } from "./merge-modal";
@@ -89,6 +90,14 @@ const printModal         = new PrintModal();
 const sigStore           = new SignatureStore();
 const sigModal           = new SignatureModal(sigStore);
 const settingsModal      = new SettingsModal();
+// public/theme-boot.js already themed the first paint; this keeps it in step
+// with the setting, the native title bar and live Windows theme changes.
+const themeController    = new ThemeController({
+  root: document.documentElement,
+  system: typeof window.matchMedia === "function" ? window.matchMedia(SYSTEM_DARK_QUERY) : null,
+  mode: settingsModal.getSettings().theme,
+  native: (theme) => appWindow.setTheme(theme),
+});
 const pageManagerModal   = new PageManagerModal();
 const splitModal         = new SplitModal();
 const mergeModal         = new MergeModal();
@@ -202,6 +211,7 @@ document.getElementById("viewer-scroll")!.addEventListener("focused-page-changed
   applyTranslationsToDOM(t);
 }
 settingsModal.onChange(s => {
+  themeController.setMode(s.theme);
   const t = getTranslations(s.language);
   toolbar.applyTranslations(t);
   compressModal.applyTranslations(t);

@@ -1,7 +1,8 @@
 # Node / frontend
 node_modules/
 dist/
-public/
+public/*
+!public/theme-boot.js
 *.log
 
 # Rust / Tauri

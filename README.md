@@ -75,6 +75,13 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 
 ![Language picker with 20 languages](docs/screenshots/i18n.png)
 
+### Light, dark or automatic theme
+- **Settings › Theme**: *Auto* (the default) follows Windows' app mode and switches live when it changes; *Light* and *Dark* stay put whatever Windows says
+- The whole interface follows — menus, welcome screen, dialogs, page manager and the window's title bar — and the saved theme is applied before the first paint, so there is no flash on startup
+- PDF pages keep their own colours: documents are never inverted
+
+![Light theme](docs/screenshots/light-theme.png)
+
 ### Windows integration
 - **Set as default PDF handler** directly from the app — no admin rights required
 - **Print** silently from the command line (`pdf-rider-portable.exe --print file.pdf [more.pdf …]`) to the default printer
