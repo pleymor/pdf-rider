@@ -8,6 +8,8 @@ import { SettingsModal } from "./settings";
 import { PageManagerModal } from "./page-manager";
 import { SplitModal } from "./split-modal";
 import { MergeModal } from "./merge-modal";
+import { SlideshowModal } from "./slideshow-modal";
+import { Slideshow } from "./slideshow";
 import { fileNameOf, defaultMergedName } from "./merge-list";
 import { errorText, isPrintCancelled, describeLoadError } from "./print-errors";
 import { runPrintSession, failureReport, fileName } from "./print-session";
@@ -90,6 +92,8 @@ const settingsModal      = new SettingsModal();
 const pageManagerModal   = new PageManagerModal();
 const splitModal         = new SplitModal();
 const mergeModal         = new MergeModal();
+const slideshowModal     = new SlideshowModal();
+const slideshow          = new Slideshow();
 
 async function applyFitMode(): Promise<void> {
   if (!viewer.isLoaded() || fitMode === "none") return;
@@ -193,6 +197,8 @@ document.getElementById("viewer-scroll")!.addEventListener("focused-page-changed
   printModal.applyTranslations(t);
   splitModal.applyTranslations(t);
   mergeModal.applyTranslations(t);
+  slideshowModal.applyTranslations(t);
+  slideshow.applyTranslations(t);
   applyTranslationsToDOM(t);
 }
 settingsModal.onChange(s => {
@@ -203,6 +209,8 @@ settingsModal.onChange(s => {
   printModal.applyTranslations(t);
   splitModal.applyTranslations(t);
   mergeModal.applyTranslations(t);
+  slideshowModal.applyTranslations(t);
+  slideshow.applyTranslations(t);
   applyTranslationsToDOM(t);
 });
 
@@ -591,6 +599,29 @@ printModal.onConfirm(async (settings) => {
   }
 });
 
+// ── Slideshow ─────────────────────────────────────────────────────────────────
+
+function openSlideshowModal(from: "first" | "current"): void {
+  if (!viewer.isLoaded() || slideshow.isActive()) return;
+  slideshowModal.open(viewer.currentPage, from);
+}
+
+slideshowModal.onConfirm(req => {
+  const doc = viewer.document;
+  if (!doc) return;
+  void slideshow.start({
+    doc,
+    rotation: viewer.rotation,
+    annotationsFor: page => store.getForPage(page),
+    formValues,
+  }, req);
+});
+
+// Back in the viewer on the page the slideshow ended on.
+slideshow.onExit(page => {
+  if (viewer.isLoaded()) viewer.goToPage(page, "instant");
+});
+
 // ── Welcome screen ────────────────────────────────────────────────────────────
 
 document.getElementById("welcome-open-btn")?.addEventListener("click", async () => {
@@ -740,6 +771,10 @@ toolbar.on(async (e) => {
       settingsModal.open();
       break;
 
+    case "slideshow":
+      openSlideshowModal(e.from);
+      break;
+
     case "undo": {
       const prev = history.undo(store.getAll());
       if (prev) { store.replaceAll(prev); syncAllPageOverlays(); setDirty(true); }
@@ -757,6 +792,12 @@ toolbar.on(async (e) => {
 // ── Keyboard shortcuts ────────────────────────────────────────────────────────
 
 document.addEventListener("keydown", async (e) => {
+  // F5 / Shift+F5: slideshow (before the input check: F5 would reload WebView2).
+  if (e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    if (!slideshowModal.isOpen()) openSlideshowModal(e.shiftKey ? "current" : "first");
+    return;
+  }
   const tag = (document.activeElement as HTMLElement)?.tagName ?? "";
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
       (document.activeElement as HTMLElement)?.isContentEditable) return;
@@ -954,6 +995,7 @@ document.getElementById("viewer-scroll")!.addEventListener("wheel", async (e: Wh
         document.body.classList.remove("drag-over");
       } else if (event.payload.type === "drop") {
         document.body.classList.remove("drag-over");
+        if (slideshow.isActive()) return; // the slideshow keeps showing its document
         if (mergeModal.isOpen()) {
           // Files dropped while merging are added to the list.
           const pdfs = event.payload.paths.filter((p: string) => p.toLowerCase().endsWith(".pdf"));

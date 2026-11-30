@@ -176,6 +176,32 @@ export interface Translations {
   mergeFailedToast?: string;
   welcomeFeatMerge?: string;
   welcomeFeatMergeDesc?: string;
+  // Slideshow
+  menuSlideshowStart?: string;
+  menuSlideshowCurrent?: string;
+  ttSlideshow?: string;
+  slideshowTitle?: string;
+  slideshowClose?: string;
+  slideshowStartFrom?: string;
+  slideshowFromFirst?: string;
+  slideshowFromCurrent?: string;
+  slideshowBackground?: string;
+  slideshowBgBlack?: string;
+  slideshowBgWhite?: string;
+  slideshowAdvance?: string;
+  slideshowManual?: string;
+  slideshowTimedPrefix?: string;
+  slideshowTimedSuffix?: string;
+  slideshowLoop?: string;
+  slideshowKeysHint?: string;
+  slideshowCancelBtn?: string;
+  slideshowStartBtn?: string;
+  slideshowPrev?: string;
+  slideshowNext?: string;
+  slideshowPause?: string;
+  slideshowResume?: string;
+  slideshowExit?: string;
+  slideshowEnded?: string;
 }
 
 // ── English ───────────────────────────────────────────────────────────────────
@@ -344,6 +370,31 @@ const EN: Translations = {
   mergeFailedToast:     "Merge failed: {err}",
   welcomeFeatMerge:     "Merge",
   welcomeFeatMergeDesc: "Combine several PDFs",
+  menuSlideshowStart:   "Slideshow from Beginning…",
+  menuSlideshowCurrent: "Slideshow from Current Page…",
+  ttSlideshow:          "Slideshow (Shift+F5)",
+  slideshowTitle:       "Slideshow",
+  slideshowClose:       "Cancel",
+  slideshowStartFrom:   "Start from",
+  slideshowFromFirst:   "First page",
+  slideshowFromCurrent: "Current page ({n})",
+  slideshowBackground:  "Background",
+  slideshowBgBlack:     "Black",
+  slideshowBgWhite:     "White",
+  slideshowAdvance:     "Next page",
+  slideshowManual:      "Manually (arrows, space, click)",
+  slideshowTimedPrefix: "Automatically every",
+  slideshowTimedSuffix: "seconds",
+  slideshowLoop:        "Start again after the last page",
+  slideshowKeysHint:    "During the slideshow: arrows, Page Up/Down, space or click to move, Home/End for first/last page, P to pause, Esc to leave.",
+  slideshowCancelBtn:   "Cancel",
+  slideshowStartBtn:    "Start",
+  slideshowPrev:        "Previous page",
+  slideshowNext:        "Next page",
+  slideshowPause:       "Pause (P)",
+  slideshowResume:      "Resume (P)",
+  slideshowExit:        "Leave the slideshow (Esc)",
+  slideshowEnded:       "End of the document",
 };
 
 // ── French ────────────────────────────────────────────────────────────────────
@@ -512,6 +563,31 @@ const FR: Translations = {
   mergeFailedToast:     "Échec de la fusion : {err}",
   welcomeFeatMerge:     "Fusionner",
   welcomeFeatMergeDesc: "Combiner plusieurs PDF",
+  menuSlideshowStart:   "Diaporama depuis le début…",
+  menuSlideshowCurrent: "Diaporama depuis la page actuelle…",
+  ttSlideshow:          "Diaporama (Maj+F5)",
+  slideshowTitle:       "Diaporama",
+  slideshowClose:       "Annuler",
+  slideshowStartFrom:   "Commencer à",
+  slideshowFromFirst:   "La première page",
+  slideshowFromCurrent: "La page actuelle ({n})",
+  slideshowBackground:  "Fond",
+  slideshowBgBlack:     "Noir",
+  slideshowBgWhite:     "Blanc",
+  slideshowAdvance:     "Page suivante",
+  slideshowManual:      "Manuellement (flèches, espace, clic)",
+  slideshowTimedPrefix: "Automatiquement toutes les",
+  slideshowTimedSuffix: "secondes",
+  slideshowLoop:        "Recommencer après la dernière page",
+  slideshowKeysHint:    "Pendant le diaporama : flèches, Page préc./suiv., espace ou clic pour avancer, Début/Fin pour la première/dernière page, P pour mettre en pause, Échap pour quitter.",
+  slideshowCancelBtn:   "Annuler",
+  slideshowStartBtn:    "Démarrer",
+  slideshowPrev:        "Page précédente",
+  slideshowNext:        "Page suivante",
+  slideshowPause:       "Pause (P)",
+  slideshowResume:      "Reprendre (P)",
+  slideshowExit:        "Quitter le diaporama (Échap)",
+  slideshowEnded:       "Fin du document",
 };
 
 // ── Chinese (Mandarin) ────────────────────────────────────────────────────────
