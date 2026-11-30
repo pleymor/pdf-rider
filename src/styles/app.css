@@ -58,6 +58,8 @@
   --page-shadow: rgba(0, 0, 0, 0.6);
   --logo-shadow: rgba(0, 0, 0, 0.5);
   --backdrop: rgba(0, 0, 0, 0.7);
+  --ss-bar-bg: rgba(40, 40, 40, 0.85);
+  --ss-bar-fg: #eee;
 }
 
 :root[data-theme="light"] {
@@ -107,6 +109,8 @@
   --page-shadow: rgba(0, 0, 0, 0.25);
   --logo-shadow: rgba(0, 0, 0, 0.18);
   --backdrop: rgba(0, 0, 0, 0.35);
+  --ss-bar-bg: rgba(235, 235, 235, 0.9);
+  --ss-bar-fg: #222;
 }
 
 body.drag-over::after {
@@ -1522,7 +1526,7 @@ button.welcome-feature-action:focus-visible {
 
 .slideshow-group legend {
   font-size: 12px;
-  color: #aaa;
+  color: var(--text-muted);
   padding: 0 0 6px;
 }
 
@@ -1539,7 +1543,7 @@ button.welcome-feature-action:focus-visible {
   width: 14px;
   height: 14px;
   border-radius: 3px;
-  border: 1px solid #777;
+  border: 1px solid var(--text-faint);
 }
 
 .slideshow-swatch-black { background: #000; }
@@ -1565,13 +1569,13 @@ button.welcome-feature-action:focus-visible {
   margin: 0;
   font-size: 11px;
   line-height: 1.5;
-  color: #888;
+  color: var(--text-subtle);
 }
 
+/* The slide background is the user's choice (black or white); the control
+   bar follows the app theme (--ss-bar-bg / --ss-bar-fg in the theme tokens). */
 .slideshow {
   --ss-bg: #000;
-  --ss-bar-bg: rgba(40, 40, 40, 0.85);
-  --ss-bar-fg: #eee;
   position: fixed;
   inset: 0;
   z-index: 10000;
@@ -1584,8 +1588,6 @@ button.welcome-feature-action:focus-visible {
 
 .slideshow.bg-white {
   --ss-bg: #fff;
-  --ss-bar-bg: rgba(235, 235, 235, 0.9);
-  --ss-bar-fg: #222;
 }
 
 .slideshow.idle,
