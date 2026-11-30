@@ -37,17 +37,17 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - **Page navigation** with keyboard shortcuts, page number input, and prev/next buttons
 - **Zoom controls** — fit to width, fit to height, snap levels, or type any percentage
 - **Rotation** — rotate pages 90° clockwise
-- **Slideshow** — *View › Slideshow from Beginning* (F5), *from Current Page* (Shift+F5) or the toolbar button: full screen, one page at a time fitted to the screen, on a black or white background. Move with the arrows, Page Up/Down, space or a click/tap, Home/End for the first/last page, Esc to leave. Or let it advance by itself every N seconds (pause and resume with P or the control bar), optionally starting again after the last page. Your choices are remembered, and annotations and filled form fields show as in the viewer (radio buttons as last saved)
-- **Drag & drop** to open files
+- **Slideshow** — *View › Slideshow from Beginning* (F5), *from Current Page* (Shift+F5) or *Present* in the tool rail: full screen, one page at a time fitted to the screen, on a black or white background. Move with the arrows, Page Up/Down, space or a click/tap, Home/End for the first/last page, Esc to leave. Or let it advance by itself every N seconds (pause and resume with P or the control bar, which counts down to the next page), optionally starting again after the last page. Your choices are remembered, and annotations and filled form fields show as in the viewer (radio buttons as last saved)
+- **Drag & drop** to open files; drop several PDFs at once to merge them
 
 ### Annotate
-- **Text annotations** with full typography controls: bold, italic, underline, size, color, alignment
+- **Text annotations** with full typography controls: bold, italic, underline, size, color (presets or any colour), alignment
 - **Shape annotations** — rectangles and circles with stroke color
-- **Freehand signature** — draw directly or insert a signature image
+- **Freehand signature** — draw directly or insert a signature image, and keep it for next time (or not)
 - **Layer management** — bring to front / send to back
 - Annotations are saved as PDF metadata and **fully re-editable** on reopen
 
-![Annotation mode with rich toolbar](docs/screenshots/annotations.png)
+![Annotate mode: the context bar shows the tools, colour presets and text styles](docs/screenshots/annotations.png)
 
 ### Fill forms
 - **Interactive form support** — text fields, checkboxes, radio buttons
@@ -59,28 +59,36 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - JPEG re-encoding, FlateDecode stream compression, metadata stripping, dead object pruning
 - Typical result: **35% size reduction** with no visible quality loss
 
-![Compression result toast: 1.7 MB → 1.1 MB](docs/screenshots/compression.png)
+![Compress PDF side sheet with the three presets](docs/screenshots/compression.png)
 
 ### Merge
-- **File › Merge PDFs…** (or the *Merge* tile on the start screen): add PDFs with the file picker or by dropping them on the window, put them in order by dragging or with the arrows, then *Merge & Save As…*; the merged file opens in the viewer
+- **File › Merge PDFs…**, *Merge* in the tool rail or *Merge PDFs…* on the start screen (or drop two or more PDFs on the window): add PDFs with the file picker or by dropping them, put them in order by dragging or with the arrows, then *Merge & Save As…*; the merged file opens in the viewer
 - Pages are copied as they are — text stays text, page sizes and orientation are unchanged
 - Bookmarks, form fields (a duplicate field name gets a `_2` suffix so values stay separate), links and PDF Rider's editable annotations are kept; document info comes from the first file
 - Encrypted or damaged files are named in the list with the reason, before merging
 
-![Merge dialog: four PDFs in order, one rejected as encrypted](docs/screenshots/merge.png)
+![Merge side sheet: three PDFs in order, with their first page and folder](docs/screenshots/merge.png)
 
 ### Internationalized
 - **20 languages** — switch instantly in Settings, no restart required
 - UI fully translated: English, Français, 中文, हिन्दी, Español, العربية, বাংলা, Русский, Português, اردو, Bahasa Indonesia, Deutsch, 日本語, Kiswahili, मराठी, తెలుగు, Türkçe, தமிழ், Tiếng Việt, 한국어
 
-![Language picker with 20 languages](docs/screenshots/i18n.png)
+![Settings in German](docs/screenshots/i18n.png)
 
 ### Light, dark or automatic theme
 - **Settings › Theme**: *Auto* (the default) follows Windows' app mode and switches live when it changes; *Light* and *Dark* stay put whatever Windows says
-- The whole interface follows — menus, welcome screen, dialogs, page manager and the window's title bar — and the saved theme is applied before the first paint, so there is no flash on startup
+- The whole interface follows — title bar, menus, tool rail, welcome screen, side sheets, page manager and settings — and the saved theme is applied before the first paint, so there is no flash on startup
 - PDF pages keep their own colours: documents are never inverted
 
 ![Light theme](docs/screenshots/light-theme.png)
+
+### Look and feel
+- PDF Rider's own frame: a title bar with the menus and the open file's name, and a **tool rail** with every tool (Read, Annotate, Sign, Pages, Split, Merge, Compress, Print, Present, Settings) one click away
+- Tools open in a **side sheet** next to the document instead of a dialog over it; Manage pages and Settings take over the work area
+- The context bar holds page navigation, zoom, fit, rotate, undo/redo and *Save*, which shows a dot when there are unsaved changes
+- Every feature works from the keyboard (shortcuts unchanged, arrow keys in the menus and the rail, Esc closes a sheet), with screen-reader labels and Windows high-contrast support
+- Windows 11 snap layouts: press **Win+Z** (the maximize button is drawn by the app, so hovering it does not open them); dragging to screen edges and Win+arrows work as usual
+- Display font: [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (SIL Open Font License 1.1, `public/fonts/OFL.txt`)
 
 ### Windows integration
 - **Set as default PDF handler** directly from the app — no admin rights required
@@ -139,9 +147,15 @@ pdf-rider/
 ├── src/                        # TypeScript frontend (Vite + PDF.js)
 │   ├── main.ts                 # App entrypoint, event wiring
 │   ├── tauri-bridge.ts         # All invoke() wrappers with types
-│   ├── toolbar.ts              # Toolbar component & events
-│   ├── compress-modal.ts       # Compression modal
+│   ├── titlebar.ts             # Custom title bar: caption buttons, file name
+│   ├── menus.ts                # Menu definitions (labels, shortcuts, events)
+│   ├── toolbar.ts              # Title-bar menus and the context bar
+│   ├── rail.ts                 # Tool rail
+│   ├── sheet.ts                # Side sheet (focus trap, Esc) used by the tools
+│   ├── shortcuts.ts            # Keyboard shortcuts
+│   ├── compress-modal.ts       # Compress sheet (likewise *-modal.ts for each tool)
 │   ├── i18n.ts                 # 20-language translation table
+│   ├── i18n-rider*.ts          # Strings added by the redesign, in the 20 languages
 │   └── styles/app.css          # All styles
 ├── src-tauri/
 │   ├── src/
@@ -159,7 +173,7 @@ pdf-rider/
 ```
 
 **How a feature works end-to-end:**
-1. User clicks a toolbar button → `toolbar.ts` emits a typed event
+1. User clicks a menu entry or context-bar button → `toolbar.ts` emits a typed event (rail tools go through `rail.ts`)
 2. `main.ts` handles the event, calls a wrapper in `tauri-bridge.ts`
 3. `tauri-bridge.ts` calls `invoke("command_name", { ...args })`
 4. Tauri routes to the matching `#[tauri::command]` fn in `commands/`

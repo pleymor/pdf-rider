@@ -1081,7 +1081,9 @@ document.addEventListener("mousedown", (e: MouseEvent) => {
 
 window.addEventListener("keydown", async (e: KeyboardEvent) => {
   if (e.ctrlKey && (e.key === "+" || e.key === "=" || e.key === "-")) {
-    if (!viewer.isLoaded()) return;
+    // Already zoomed by the shortcut handler (it runs first, on document):
+    // only zoom here when a text field had focus. Zooming twice skipped a step.
+    if (e.defaultPrevented || !viewer.isLoaded()) return;
     e.preventDefault();
     fitMode = "none"; toolbar.updateFitMode(fitMode);
     await viewer.setScale(snapZoom(viewer.scale, e.key === "-" ? -1 : 1));

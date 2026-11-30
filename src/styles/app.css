@@ -560,7 +560,8 @@ svg { flex-shrink: 0; }
 .field-icon { display: flex; color: var(--muted); margin: 0 4px; }
 
 /* Explorer "Print" verb: no frame, only the status line */
-body.print-mode .titlebar, body.print-mode .rail, body.print-mode .ctxbar { display: none; }
+/* The title bar stays: without native decorations it is how the window moves and closes. */
+body.print-mode .menus, body.print-mode .rail, body.print-mode .ctxbar { display: none; }
 
 /* ── Viewer ──────────────────────────────────────────────────────────────── */
 

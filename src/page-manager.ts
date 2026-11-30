@@ -528,8 +528,12 @@ export class PageManagerModal {
       ".page-thumbnail-canvas-wrapper",
     ) as HTMLElement | null;
     if (wrapper) {
+      // A quarter turn swaps width and height: scale down so the page stays in its slot.
+      const canvas = wrapper.querySelector("canvas");
+      const quarter = state.rotation % 180 !== 0;
+      const ratio = quarter && canvas && canvas.height > 0 ? Math.min(1, canvas.width / canvas.height) : 1;
       wrapper.style.transform = state.rotation
-        ? `rotate(${state.rotation}deg)`
+        ? `rotate(${state.rotation}deg)${ratio < 1 ? ` scale(${ratio.toFixed(3)})` : ""}`
         : "";
     }
     this.refreshCardState(index);
