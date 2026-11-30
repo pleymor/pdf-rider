@@ -1,5 +1,6 @@
-import type { Translations } from "./i18n";
+import { fill, plural, type Translations } from "./i18n";
 import type { SplitRange } from "./tauri-bridge";
+import { Sheet } from "./sheet";
 
 export type SplitMode = "each" | "every" | "custom";
 
@@ -10,8 +11,24 @@ export interface SplitRequest {
 
 type ConfirmHandler = (req: SplitRequest) => void;
 
+/** Renders page `n` as a small image (data URL) for the preview. */
+export type PageThumbnailer = (page: number) => Promise<string>;
+
+/** The file name src-tauri's split_pdf gives a range (before de-duplication). */
+export function splitFileName(stem: string, r: SplitRange): string {
+  const safe = stem.trim().replace(/\.+$/, "").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_") || "document";
+  return r.start === r.end ? `${safe}-page-${r.start}.pdf` : `${safe}-pages-${r.start}-${r.end}.pdf`;
+}
+
+/** At most this many files are listed in the preview (each with up to 3 thumbnails). */
+const PREVIEW_MAX = 20;
+
 export class SplitModal {
   private backdrop: HTMLElement;
+  private sheet: Sheet;
+  private stem = "document";
+  private thumb: PageThumbnailer | null = null;
+  private thumbCache = new Map<number, Promise<string>>();
   private modeRadios: HTMLInputElement[];
   private everyInput: HTMLInputElement;
   private customInput: HTMLInputElement;
@@ -28,6 +45,7 @@ export class SplitModal {
 
   constructor() {
     this.backdrop = document.getElementById("split-modal")!;
+    this.sheet = new Sheet(this.backdrop);
     this.modeRadios = Array.from(
       this.backdrop.querySelectorAll<HTMLInputElement>("input[name='split-mode']"),
     );
@@ -58,19 +76,25 @@ export class SplitModal {
     this.refreshSummary();
   }
 
-  open(pageCount: number): void {
+  /** `stem` names the preview files; `thumb` draws their pages. */
+  open(pageCount: number, stem = "document", thumb: PageThumbnailer | null = null): void {
     this.pageCount = pageCount;
+    this.stem = stem;
+    this.thumb = thumb;
+    this.thumbCache.clear();
     this.everyInput.max = String(Math.max(1, pageCount));
     // Default "every" value: 1 page per file
     if (Number(this.everyInput.value) < 1) this.everyInput.value = "1";
     this.refreshEnabledInputs();
     this.refreshSummary();
-    this.backdrop.classList.remove("hidden");
+    this.sheet.open(this.modeRadios.find(r => r.checked));
   }
 
   close(): void {
-    this.backdrop.classList.add("hidden");
+    this.sheet.close();
   }
+
+  isOpen(): boolean { return this.sheet.isOpen(); }
 
   private bind(): void {
     this._i18nText.set(this.titleEl, "splitTitle");
@@ -78,9 +102,6 @@ export class SplitModal {
 
     this.closeBtn.addEventListener("click", () => this.close());
     this.cancelBtn.addEventListener("click", () => this.close());
-    this.backdrop.addEventListener("click", (e) => {
-      if (e.target === this.backdrop) this.close();
-    });
 
     for (const r of this.modeRadios) {
       r.addEventListener("change", () => {
@@ -135,6 +156,13 @@ export class SplitModal {
   private refreshSummary(): void {
     const { ranges, error } = this.computeRanges();
     const t = this._t;
+    if (t) {
+      document.getElementById("split-lede")!.textContent = fill(t.splitLede ?? "", { n: this.pageCount });
+      const n = parseInt(this.everyInput.value, 10);
+      document.getElementById("split-every-n-suffix")!.textContent =
+        plural(t, "splitPagesPerFileOne", "splitPagesPerFileOther", Number.isFinite(n) ? n : 2);
+    }
+    this.renderPreview(error ? [] : ranges);
     if (error) {
       const msg =
         error === "invalid-n"
@@ -149,10 +177,55 @@ export class SplitModal {
       this.applyBtn.disabled = true;
       return;
     }
-    const tmpl = t?.splitSummary ?? "Will produce {n} file(s).";
-    this.summaryEl.textContent = tmpl.replace("{n}", String(ranges.length));
+    this.summaryEl.textContent = "";
     this.summaryEl.classList.remove("error");
     this.applyBtn.disabled = ranges.length === 0;
+  }
+
+  /** "Creates N files", then each file with its name, pages and first pages. */
+  private renderPreview(ranges: SplitRange[]): void {
+    const heading = document.getElementById("split-creates")!;
+    const list = document.getElementById("split-parts")!;
+    const t = this._t;
+    heading.textContent = ranges.length && t ? plural(t, "splitCreatesOne", "splitCreatesOther", ranges.length) : "";
+    list.replaceChildren(...ranges.slice(0, PREVIEW_MAX).map(r => {
+      const li = document.createElement("li");
+      li.className = "part";
+      const mini = document.createElement("span");
+      mini.className = "mini";
+      mini.setAttribute("aria-hidden", "true");
+      for (let p = r.start; p <= Math.min(r.end, r.start + 2); p++) {
+        const img = document.createElement("img");
+        img.alt = "";
+        mini.append(img);
+        this.thumbFor(p)?.then(src => { img.src = src; }).catch(() => { /* leave blank */ });
+      }
+      const text = document.createElement("span");
+      text.className = "part-text";
+      const name = document.createElement("b");
+      name.textContent = splitFileName(this.stem, r);
+      const pages = document.createElement("span");
+      const range = r.start === r.end ? String(r.start) : `${r.start}\u2013${r.end}`;
+      pages.textContent = t
+        ? plural(t, "splitPartPagesOne", "splitPartPagesOther", r.end - r.start + 1, { range })
+        : range;
+      text.append(name, pages);
+      li.append(mini, text);
+      return li;
+    }));
+    if (ranges.length > PREVIEW_MAX) {
+      const more = document.createElement("li");
+      more.className = "part-more";
+      more.textContent = "\u2026";
+      list.append(more);
+    }
+  }
+
+  private thumbFor(page: number): Promise<string> | null {
+    if (!this.thumb) return null;
+    let p = this.thumbCache.get(page);
+    if (!p) { p = this.thumb(page); this.thumbCache.set(page, p); }
+    return p;
   }
 
   private handleApply(): void {

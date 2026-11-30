@@ -189,6 +189,11 @@ export async function openDefaultAppsSettings(): Promise<void> {
   return invoke<void>("open_default_apps_settings");
 }
 
+/** Opens File Explorer on the file's folder with the file selected. */
+export async function showInFolder(path: string): Promise<void> {
+  return invoke<void>("show_in_folder", { path });
+}
+
 /** Opens an http/https URL in the system default browser. */
 export async function openUrl(url: string): Promise<void> {
   return invoke<void>("open_url", { url });

@@ -506,3 +506,34 @@ describe("loadSlideshowPrefs / saveSlideshowPrefs", () => {
     expect(() => saveSlideshowPrefs(DEFAULT_SLIDESHOW_PREFS, broken)).not.toThrow();
   });
 });
+
+describe("SlideshowController — countdown", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("tells how long the current page stays up", () => {
+    const c = new SlideshowController(6, 1, { timed: true, intervalSec: 5 });
+    c.start();
+    expect(c.remainingMs()).toBeNull(); // not drawn yet: the interval has not started
+    c.pageShown(1);
+    expect(c.remainingMs()).toBe(5000);
+    vi.advanceTimersByTime(2000);
+    expect(c.remainingMs()).toBe(3000);
+  });
+
+  it("has no countdown while paused, in manual mode or at the end", () => {
+    const timed = new SlideshowController(2, 1, { timed: true, intervalSec: 5 });
+    timed.start();
+    timed.pageShown(1);
+    timed.pause();
+    expect(timed.remainingMs()).toBeNull();
+    const manual = new SlideshowController(6, 1, { timed: false, intervalSec: 5 });
+    manual.start();
+    manual.pageShown(1);
+    expect(manual.remainingMs()).toBeNull();
+    timed.resume();
+    timed.goTo(2);
+    timed.pageShown(2);
+    expect(timed.remainingMs()).toBeNull();
+  });
+});

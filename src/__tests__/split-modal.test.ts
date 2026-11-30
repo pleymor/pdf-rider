@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseRanges } from "../split-modal";
+import { parseRanges, splitFileName } from "../split-modal";
 
 describe("parseRanges", () => {
   it("returns [] for empty input", () => {
@@ -41,5 +41,16 @@ describe("parseRanges", () => {
 
   it("rejects non-integer values", () => {
     expect(parseRanges("1.5-3", 10)).toBeNull();
+  });
+});
+
+describe("splitFileName", () => {
+  it("names each file as the Rust split command does", () => {
+    expect(splitFileName("Report", { start: 1, end: 2 })).toBe("Report-pages-1-2.pdf");
+    expect(splitFileName("Report", { start: 5, end: 5 })).toBe("Report-page-5.pdf");
+  });
+
+  it("replaces characters Windows forbids in file names", () => {
+    expect(splitFileName("a:b?c", { start: 1, end: 1 })).toBe("a_b_c-page-1.pdf");
   });
 });

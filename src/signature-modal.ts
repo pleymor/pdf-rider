@@ -1,4 +1,8 @@
 import { SignatureStore } from "./signature-store";
+import { Sheet } from "./sheet";
+import { ICON_C_PLUS, ICON_C_CLOSE } from "./icons";
+import { RIDER_EN } from "./i18n-rider";
+import type { Translations } from "./i18n";
 
 type SignatureReadyHandler = (imageData: string) => void;
 
@@ -130,6 +134,9 @@ function renderSmoothStrokes(
 
 export class SignatureModal {
   private backdrop: HTMLElement;
+  private sheet: Sheet;
+  private saveCheck: HTMLInputElement;
+  private labels = { newSig: RIDER_EN.signNew, del: "Delete" };
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
 
@@ -149,6 +156,8 @@ export class SignatureModal {
   constructor(store: SignatureStore) {
     this.store = store;
     this.backdrop = document.getElementById("signature-modal")!;
+    this.sheet = new Sheet(this.backdrop);
+    this.saveCheck = document.getElementById("sig-save-check") as HTMLInputElement;
     this.canvas = document.getElementById("signature-canvas") as HTMLCanvasElement;
     this.ctx = this.canvas.getContext("2d")!;
     this.savedSectionEl = document.getElementById("sig-saved-section")!;
@@ -187,13 +196,20 @@ export class SignatureModal {
     this.strokes = [];
     this.hasContent = false;
     this.selectedSavedId = null;
+    this.saveCheck.checked = true;
     this.renderSavedList();
-    this.backdrop.classList.remove("hidden");
-    this.canvas.focus();
+    this.sheet.open(this.canvas);
   }
 
   close(): void {
-    this.backdrop.classList.add("hidden");
+    this.sheet.close();
+  }
+
+  isOpen(): boolean { return this.sheet.isOpen(); }
+
+  applyTranslations(t: Translations): void {
+    this.labels = { newSig: t.signNew ?? RIDER_EN.signNew, del: t.sigDelete ?? "Delete" };
+    if (this.isOpen()) this.renderSavedList();
   }
 
   private clearCanvas(): void {
@@ -221,6 +237,11 @@ export class SignatureModal {
       const card = document.createElement("div");
       card.className = "sig-saved-card";
       card.dataset.sigId = sig.id;
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); card.click(); }
+      });
 
       const thumb = document.createElement("img");
       thumb.className = "sig-saved-thumb";
@@ -229,10 +250,11 @@ export class SignatureModal {
       card.appendChild(thumb);
 
       const delBtn = document.createElement("button");
+      delBtn.type = "button";
       delBtn.className = "sig-saved-delete";
-      delBtn.title = "Delete";
-      delBtn.dataset.i18nTitle = "sigDelete";
-      delBtn.textContent = "\u2715";
+      delBtn.title = this.labels.del;
+      delBtn.setAttribute("aria-label", this.labels.del);
+      delBtn.innerHTML = ICON_C_CLOSE;
       card.appendChild(delBtn);
 
       card.addEventListener("click", () => this.onSavedCardClick(sig.id, sig.imageDataUrl));
@@ -240,6 +262,17 @@ export class SignatureModal {
 
       this.savedListEl.appendChild(card);
     }
+
+    // "+ New": start a new signature on the pad.
+    const fresh = document.createElement("button");
+    fresh.type = "button";
+    fresh.className = "sig-saved-card sig-new";
+    fresh.innerHTML = ICON_C_PLUS;
+    const label = document.createElement("span");
+    label.textContent = this.labels.newSig;
+    fresh.append(label);
+    fresh.addEventListener("click", () => { this.clearCanvas(); this.canvas.focus(); });
+    this.savedListEl.appendChild(fresh);
 
     this.updateSelectedCard();
   }
@@ -276,11 +309,21 @@ export class SignatureModal {
   private updateSelectedCard(): void {
     for (const card of this.savedListEl.children) {
       const el = card as HTMLElement;
-      el.classList.toggle("selected", el.dataset.sigId === this.selectedSavedId);
+      if (!el.dataset.sigId) continue;
+      const on = el.dataset.sigId === this.selectedSavedId;
+      el.classList.toggle("selected", on);
+      el.setAttribute("aria-pressed", String(on));
     }
   }
 
   // ── Drawing ──────────────────────────────────────────────────────────────
+
+  /** Pointer position in canvas pixels (the canvas may be drawn at another CSS size). */
+  private at(e: PointerEvent): [number, number] {
+    const sx = this.canvas.clientWidth ? this.canvas.width / this.canvas.clientWidth : 1;
+    const sy = this.canvas.clientHeight ? this.canvas.height / this.canvas.clientHeight : 1;
+    return [e.offsetX * sx, e.offsetY * sy];
+  }
 
   private initDrawing(): void {
     this.canvas.style.touchAction = "none";
@@ -294,11 +337,11 @@ export class SignatureModal {
       }
       this.isDrawing = true;
       this.canvas.setPointerCapture(e.pointerId);
-      this.strokes.push([[e.offsetX, e.offsetY]]);
+      this.strokes.push([this.at(e)]);
 
       // Start rough preview path
       this.ctx.beginPath();
-      this.ctx.moveTo(e.offsetX, e.offsetY);
+      this.ctx.moveTo(...this.at(e));
       this.ctx.strokeStyle = "#000";
       this.ctx.lineWidth = 2;
       this.ctx.lineCap = "round";
@@ -309,13 +352,13 @@ export class SignatureModal {
       if (!this.isDrawing) return;
       e.preventDefault();
       const current = this.strokes[this.strokes.length - 1];
-      current.push([e.offsetX, e.offsetY]);
+      current.push(this.at(e));
 
       // Rough preview
-      this.ctx.lineTo(e.offsetX, e.offsetY);
+      this.ctx.lineTo(...this.at(e));
       this.ctx.stroke();
       this.ctx.beginPath();
-      this.ctx.moveTo(e.offsetX, e.offsetY);
+      this.ctx.moveTo(...this.at(e));
       this.hasContent = true;
     });
 
@@ -349,8 +392,8 @@ export class SignatureModal {
       if (this.selectedSavedId) {
         // Re-using an existing saved signature — update its last-used time
         this.store.touch(this.selectedSavedId);
-      } else {
-        // New signature (drawn or image) — save it
+      } else if (this.saveCheck.checked) {
+        // New signature (drawn or image), kept for next time unless unticked
         this.store.add(dataUrl);
       }
 
@@ -361,6 +404,9 @@ export class SignatureModal {
     document
       .getElementById("sig-image-btn")!
       .addEventListener("click", () => this.loadImageFile());
+    document
+      .getElementById("sig-draw-btn")!
+      .addEventListener("click", () => this.canvas.focus());
   }
 
   private loadImageFile(): void {

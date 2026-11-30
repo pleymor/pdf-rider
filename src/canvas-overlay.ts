@@ -15,6 +15,9 @@ import {
   type ToolKind,
 } from "./models";
 
+/** Selection outline and handles: the C crimson (drawn on the white page in both themes). */
+const SELECTION_COLOR = "#b3133d";
+
 /** Minimal duck-type for pdfjs PageViewport — avoids importing pdfjs-dist here. */
 interface PdfViewport {
   convertToViewportPoint(pdfX: number, pdfY: number): number[];
@@ -412,7 +415,7 @@ export class CanvasOverlay {
     const b = this.getAnnBounds(ann);
     const box = { left: b.left - SEL_PAD, top: b.top - SEL_PAD, right: b.right + SEL_PAD, bottom: b.bottom + SEL_PAD };
 
-    this.ctx.strokeStyle = "#4d9eff";
+    this.ctx.strokeStyle = SELECTION_COLOR;
     this.ctx.lineWidth   = 1.5;
     this.ctx.setLineDash([5, 3]);
     this.ctx.strokeRect(box.left, box.top, box.right - box.left, box.bottom - box.top);
@@ -421,7 +424,7 @@ export class CanvasOverlay {
     // Draw resize handles
     const positions = this.handlePositions(box);
     this.ctx.fillStyle   = "#fff";
-    this.ctx.strokeStyle = "#4d9eff";
+    this.ctx.strokeStyle = SELECTION_COLOR;
     this.ctx.lineWidth   = 1;
     for (const h of this.handlesFor(ann)) {
       const { x, y } = positions[h];
@@ -813,7 +816,7 @@ export class CanvasOverlay {
       text-decoration: ${this.style.underline ? "underline" : "none"};
       text-align: ${this.style.alignment};
       color: ${rgbToCss(this.style.color)};
-      outline: 1px dashed #aaa; background: rgba(0,0,0,0.08);
+      outline: 1.5px dashed ${SELECTION_COLOR}; outline-offset: 3px; background: rgba(179,19,61,0.04);
       padding: 2px 4px; white-space: pre-wrap; z-index: 20;
     `;
 
@@ -925,7 +928,7 @@ export class CanvasOverlay {
       text-decoration: ${ann.underline ? "underline" : "none"};
       text-align: ${ann.alignment};
       color: ${rgbToCss(ann.color)};
-      outline: 1px dashed #aaa; background: transparent;
+      outline: 1.5px dashed ${SELECTION_COLOR}; outline-offset: 3px; background: transparent;
       padding: 2px 4px; white-space: pre-wrap; z-index: 10;
     `;
     const finish = (): void => {

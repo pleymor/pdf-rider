@@ -1,7 +1,8 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import type { Translations } from "./i18n";
+import { fill, plural, type Translations } from "./i18n";
 import type { PageOperation } from "./tauri-bridge";
-import { ICON_DELETE, ICON_ROTATE_CW } from "./icons";
+import { ICON_DELETE, ICON_ROTATE_CW, ICON_C_CHECK } from "./icons";
+import { RIDER_EN } from "./i18n-rider";
 
 interface PageState {
   page: number;
@@ -17,7 +18,18 @@ const THUMB_WIDTH_MAX = 800;
 const THUMB_WIDTH_DEFAULT = 220;
 const THUMB_WIDTH_STORAGE_KEY = "pdf-rider:page-manager-thumb-width";
 
+/**
+ * Manage pages (direction C): a page of the work area, not a dialog. A bar
+ * acts on the selected pages (Rotate, Delete) next to the thumbnail size;
+ * thumbnails show a check badge when selected and a tag when rotated or
+ * deleted (never colour alone); a footer lists the pending changes with
+ * Discard and Apply changes.
+ */
 export class PageManagerModal {
+  private selCount!: HTMLElement;
+  private barRotate!: HTMLButtonElement;
+  private barDelete!: HTMLButtonElement;
+  private closeHandlers: (() => void)[] = [];
   private backdrop: HTMLElement;
   private container: HTMLElement;
   private grid: HTMLElement;
@@ -49,7 +61,7 @@ export class PageManagerModal {
     this.zoomSlider = built.zoomSlider;
     this.zoomLabel = built.zoomLabel;
     this.deletedCounter = built.deletedCounter;
-    document.body.appendChild(this.backdrop);
+    (document.getElementById("work") ?? document.body).appendChild(this.backdrop);
 
     const initialWidth = this.readStoredWidth();
     this.applyThumbnailWidth(initialWidth);
@@ -58,6 +70,19 @@ export class PageManagerModal {
 
   onConfirm(cb: ConfirmHandler): void {
     this.confirmHandlers.push(cb);
+  }
+
+  onClose(cb: () => void): void {
+    this.closeHandlers.push(cb);
+  }
+
+  isOpen(): boolean {
+    return !this.backdrop.classList.contains("hidden");
+  }
+
+  /** Pages rotated or marked for deletion and not applied yet. */
+  hasChanges(): boolean {
+    return this.pageStates.some(s => s.deleted || s.rotation !== 0);
   }
 
   applyTranslations(t: Translations): void {
@@ -71,6 +96,7 @@ export class PageManagerModal {
       if (v !== undefined) el.title = v;
     });
     this.updateDeletedCounter();
+    this.refreshSelectionBar();
   }
 
   async open(pdfDoc: PDFDocumentProxy, pageCount: number): Promise<void> {
@@ -86,6 +112,7 @@ export class PageManagerModal {
     }
 
     this.backdrop.classList.remove("hidden");
+    document.getElementById("app")?.classList.add("page-open");
     document.addEventListener("keydown", this._keydownHandler);
 
     for (let i = 0; i < pageCount; i++) {
@@ -97,10 +124,14 @@ export class PageManagerModal {
 
     this.updateDeleteButtons();
     this.updateDeletedCounter();
+    this.refreshSelectionBar();
+    this.grid.focus();
   }
 
   close(): void {
+    if (!this.isOpen()) return;
     this.backdrop.classList.add("hidden");
+    document.getElementById("app")?.classList.remove("page-open");
     document.removeEventListener("keydown", this._keydownHandler);
     this.grid.innerHTML = "";
     this.cards = [];
@@ -108,26 +139,56 @@ export class PageManagerModal {
     this.selectedIndices.clear();
     this.anchorIndex = null;
     this.focusedIndex = null;
+    this.closeHandlers.forEach(h => h());
   }
 
   private buildDOM() {
-    const backdrop = document.createElement("div");
-    backdrop.className = "modal-backdrop hidden";
+    const backdrop = document.createElement("section");
+    backdrop.className = "pm-page hidden";
+    backdrop.setAttribute("aria-labelledby", "pm-title");
 
-    const container = document.createElement("div");
-    container.className = "page-manager-container";
+    const container = backdrop;
 
-    // Header
+    // Selection bar
     const header = document.createElement("div");
-    header.className = "page-manager-header";
+    header.className = "ctxbar pm-bar";
+    header.setAttribute("role", "toolbar");
 
-    const titleEl = document.createElement("span");
-    titleEl.className = "page-manager-title";
+    const titleEl = document.createElement("h2");
+    titleEl.id = "pm-title";
+    titleEl.className = "sr-only";
     titleEl.textContent = "Manage Pages";
     this._i18nText.set(titleEl, "pmTitle");
 
-    // Zoom control
-    const zoomGroup = document.createElement("div");
+    this.selCount = document.createElement("span");
+    this.selCount.className = "chip pm-count";
+    this.selCount.setAttribute("aria-live", "polite");
+
+    const barButton = (icon: string, label: string, key: keyof Translations, action: () => void) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn ghost";
+      b.innerHTML = icon;
+      const span = document.createElement("span");
+      span.textContent = label;
+      this._i18nText.set(span, key);
+      b.append(span);
+      b.addEventListener("click", action);
+      return b;
+    };
+    this.barRotate = barButton(ICON_ROTATE_CW, "Rotate", "menuRotate", () => {
+      for (const i of this.targetsFromKeyboard()) this.rotateOne(i);
+      this.updateDeletedCounter();
+    });
+    this.barDelete = barButton(ICON_DELETE, "Delete", "pmDeleteTag", () => this.deleteFromKeyboard());
+
+    const sep = document.createElement("div");
+    sep.className = "vsep";
+    const spacer = document.createElement("div");
+    spacer.className = "ctx-spacer";
+
+    // Thumbnail size
+    const zoomGroup = document.createElement("label");
     zoomGroup.className = "page-manager-zoom";
 
     const zoomLabel = document.createElement("span");
@@ -152,55 +213,48 @@ export class PageManagerModal {
     });
 
     zoomGroup.append(zoomLabel, zoomSlider);
-
-    const closeBtn = document.createElement("button");
-    closeBtn.className = "icon-btn";
-    closeBtn.innerHTML = "&times;";
-    closeBtn.title = "Close";
-    closeBtn.addEventListener("click", () => this.close());
-
-    header.append(titleEl, zoomGroup, closeBtn);
+    header.append(titleEl, this.selCount, sep, this.barRotate, this.barDelete, spacer, zoomGroup);
 
     // Grid
     const grid = document.createElement("div");
     grid.className = "page-manager-grid";
     grid.tabIndex = -1;
+    grid.setAttribute("role", "listbox");
+    grid.setAttribute("aria-multiselectable", "true");
+    grid.setAttribute("aria-labelledby", "pm-title");
     grid.addEventListener("mousedown", (e) => {
       if (e.target === grid) {
         this.clearSelection();
       }
     });
 
-    // Footer
+    // Footer: pending changes
     const footer = document.createElement("div");
-    footer.className = "page-manager-footer";
+    footer.className = "pm-footer";
 
-    const deletedCounter = document.createElement("span");
-    deletedCounter.className = "page-manager-deleted-counter";
-    deletedCounter.textContent = "";
-
-    const footerButtons = document.createElement("div");
-    footerButtons.className = "page-manager-footer-buttons";
+    const deletedCounter = document.createElement("p");
+    deletedCounter.className = "pm-pending";
+    deletedCounter.setAttribute("aria-live", "polite");
 
     const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
     cancelBtn.className = "btn";
-    cancelBtn.textContent = "Cancel";
-    this._i18nText.set(cancelBtn, "pmCancel");
+    cancelBtn.textContent = "Discard";
+    this._i18nText.set(cancelBtn, "pmDiscard");
     cancelBtn.addEventListener("click", () => this.close());
 
     const applyBtn = document.createElement("button");
-    applyBtn.className = "btn btn-primary";
-    applyBtn.textContent = "Apply";
-    this._i18nText.set(applyBtn, "pmApply");
+    applyBtn.type = "button";
+    applyBtn.className = "btn brand";
+    applyBtn.innerHTML = ICON_C_CHECK;
+    const applyLabel = document.createElement("span");
+    applyLabel.textContent = "Apply changes";
+    this._i18nText.set(applyLabel, "pmApplyChanges");
+    applyBtn.append(applyLabel);
     applyBtn.addEventListener("click", () => this.handleApply());
 
-    footerButtons.append(cancelBtn, applyBtn);
-    footer.append(deletedCounter, footerButtons);
+    footer.append(deletedCounter, cancelBtn, applyBtn);
     container.append(header, grid, footer);
-
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) this.close();
-    });
 
     container.addEventListener(
       "wheel",
@@ -212,8 +266,6 @@ export class PageManagerModal {
       },
       { passive: false },
     );
-
-    backdrop.appendChild(container);
 
     return {
       backdrop,
@@ -236,12 +288,24 @@ export class PageManagerModal {
     const card = document.createElement("div");
     card.className = "page-thumbnail-card";
     card.tabIndex = 0;
+    card.setAttribute("role", "option");
+    card.setAttribute("aria-selected", "false");
 
     const canvasWrapper = document.createElement("div");
     canvasWrapper.className = "page-thumbnail-canvas-wrapper";
 
     const canvas = document.createElement("canvas");
     canvasWrapper.appendChild(canvas);
+
+    const frame = document.createElement("div");
+    frame.className = "pm-frame";
+    const badge = document.createElement("span");
+    badge.className = "pm-badge";
+    badge.setAttribute("aria-hidden", "true");
+    badge.innerHTML = ICON_C_CHECK;
+    const tag = document.createElement("span");
+    tag.className = "pm-tag";
+    frame.append(canvasWrapper, badge, tag);
 
     // Render thumbnail async at high resolution; CSS controls displayed size
     void this.renderThumbnail(state.page, canvas, pdfDoc);
@@ -263,7 +327,10 @@ export class PageManagerModal {
     pageNum.className = "page-number";
     pageNum.textContent = String(state.page);
 
-    const rotateBtn = document.createElement("button");
+    // Mouse shortcuts on hover, not controls: an option must not contain
+    // interactive elements. Keyboard users act on the selection (R, Delete,
+    // or the bar), which screen readers reach too.
+    const rotateBtn = document.createElement("span");
     rotateBtn.className = "icon-btn";
     rotateBtn.innerHTML = ICON_ROTATE_CW;
     rotateBtn.title = "Rotate page";
@@ -273,18 +340,24 @@ export class PageManagerModal {
       this.rotateTargets(index);
     });
 
-    const deleteBtn = document.createElement("button");
+    const deleteBtn = document.createElement("span");
     deleteBtn.className = "icon-btn delete-btn";
     deleteBtn.innerHTML = ICON_DELETE;
     deleteBtn.title = "Delete page";
     this._i18nTitle.set(deleteBtn, "pmDeletePage");
     deleteBtn.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (deleteBtn.classList.contains("disabled")) return;
       this.toggleDeleteTargets(index);
     });
 
-    controls.append(pageNum, rotateBtn, deleteBtn);
-    card.append(canvasWrapper, controls);
+    const actions = document.createElement("span");
+    actions.className = "pm-card-actions";
+    actions.setAttribute("aria-hidden", "true");
+    actions.append(rotateBtn, deleteBtn);
+    controls.append(pageNum, actions);
+    card.append(frame, controls);
+    card.setAttribute("aria-label", String(state.page));
 
     return card;
   }
@@ -402,7 +475,39 @@ export class PageManagerModal {
   private refreshSelectionClasses(): void {
     for (let i = 0; i < this.cards.length; i++) {
       this.cards[i].classList.toggle("selected", this.selectedIndices.has(i));
+      this.cards[i].setAttribute("aria-selected", String(this.selectedIndices.has(i)));
     }
+    this.refreshSelectionBar();
+  }
+
+  /** "2 of 6 selected"; Rotate and Delete act on the selection. */
+  private refreshSelectionBar(): void {
+    const n = this.selectedIndices.size;
+    const t = this._translations;
+    this.selCount.textContent = fill(t?.pmSelected ?? RIDER_EN.pmSelected, { n, total: this.pageStates.length });
+    const targets = this.targetsFromKeyboard();
+    this.barRotate.disabled = targets.length === 0;
+    const alive = this.pageStates.filter(s => !s.deleted).length;
+    const wouldDelete = targets.filter(i => !this.pageStates[i]?.deleted).length;
+    this.barDelete.disabled = targets.length === 0 || (wouldDelete > 0 && alive - wouldDelete < 1);
+  }
+
+  /** Tag on a thumbnail: "↻ 90°" when rotated, "Delete" when deleted. */
+  private refreshCardState(index: number): void {
+    const state = this.pageStates[index];
+    const card = this.cards[index];
+    const tag = card.querySelector<HTMLElement>(".pm-tag")!;
+    const t = this._translations;
+    if (state.deleted) {
+      tag.innerHTML = ICON_DELETE;
+      tag.append(t?.pmDeleteTag ?? RIDER_EN.pmDeleteTag);
+    } else if (state.rotation) {
+      tag.innerHTML = ICON_ROTATE_CW;
+      tag.append(`${state.rotation}\u00b0`);
+    } else {
+      tag.replaceChildren();
+    }
+    tag.hidden = !state.deleted && !state.rotation;
   }
 
   /** Returns indices the action should apply to: full selection if `index` is part of it,
@@ -428,10 +533,16 @@ export class PageManagerModal {
       ".page-thumbnail-canvas-wrapper",
     ) as HTMLElement | null;
     if (wrapper) {
+      // A quarter turn swaps width and height: scale down so the page stays in its slot.
+      const canvas = wrapper.querySelector("canvas");
+      const quarter = state.rotation % 180 !== 0;
+      const ratio = quarter && canvas && canvas.height > 0 ? Math.min(1, canvas.width / canvas.height) : 1;
       wrapper.style.transform = state.rotation
-        ? `rotate(${state.rotation}deg)`
+        ? `rotate(${state.rotation}deg)${ratio < 1 ? ` scale(${ratio.toFixed(3)})` : ""}`
         : "";
     }
+    this.refreshCardState(index);
+    this.updateDeletedCounter();
   }
 
   private toggleDeleteTargets(index: number): void {
@@ -449,7 +560,9 @@ export class PageManagerModal {
     for (const i of targets) {
       this.pageStates[i].deleted = goingToDelete;
       this.cards[i].classList.toggle("deleted", goingToDelete);
+      this.refreshCardState(i);
     }
+    this.refreshSelectionBar();
     this.updateDeleteButtons();
     this.updateDeletedCounter();
   }
@@ -468,6 +581,9 @@ export class PageManagerModal {
       }
       return;
     }
+
+    // Enter and Space on a focused button press that button.
+    if (tag === "BUTTON" && (e.key === "Enter" || e.key === " ")) return;
 
     switch (e.key) {
       case "Escape":
@@ -594,26 +710,30 @@ export class PageManagerModal {
 
   // ── Footer counter ──────────────────────────────────────────────────────
 
+  /** "2 changes waiting: page 5 rotated, page 6 deleted." */
   private updateDeletedCounter(): void {
-    const n = this.pageStates.filter((s) => s.deleted).length;
-    if (n === 0) {
-      this.deletedCounter.textContent = "";
+    const t: Partial<Translations> = this._translations ?? {};
+    const changes: string[] = [];
+    for (const s of this.pageStates) {
+      if (s.deleted) changes.push(fill(t.pmDeletedPage ?? RIDER_EN.pmDeletedPage, { n: s.page }));
+      else if (s.rotation) changes.push(fill(t.pmRotatedPage ?? RIDER_EN.pmRotatedPage, { n: s.page }));
+    }
+    this.deletedCounter.replaceChildren();
+    if (changes.length === 0) {
+      this.deletedCounter.textContent = t.pmNoChanges ?? RIDER_EN.pmNoChanges;
       return;
     }
-    const template = this._translations?.pmWillDelete ?? "Will delete: {n}";
-    this.deletedCounter.textContent = template.replace("{n}", String(n));
+    const lead = document.createElement("b");
+    lead.textContent = plural(t, "pmChangesOne", "pmChangesOther", changes.length);
+    this.deletedCounter.append(lead, ` ${changes.join(", ")}.`);
   }
 
   private updateDeleteButtons(): void {
     const aliveCount = this.pageStates.filter((s) => !s.deleted).length;
     for (let i = 0; i < this.cards.length; i++) {
       const state = this.pageStates[i];
-      const deleteBtn = this.cards[i].querySelector(
-        ".page-thumbnail-controls .delete-btn",
-      ) as HTMLButtonElement | null;
-      if (deleteBtn) {
-        deleteBtn.disabled = !state.deleted && aliveCount <= 1;
-      }
+      const deleteBtn = this.cards[i].querySelector<HTMLElement>(".page-thumbnail-controls .delete-btn");
+      deleteBtn?.classList.toggle("disabled", !state.deleted && aliveCount <= 1);
     }
   }
 

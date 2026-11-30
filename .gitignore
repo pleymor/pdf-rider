@@ -3,6 +3,7 @@ node_modules/
 dist/
 public/*
 !public/theme-boot.js
+!public/fonts/
 *.log
 
 # Rust / Tauri

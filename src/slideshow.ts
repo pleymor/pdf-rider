@@ -44,6 +44,9 @@ export class Slideshow {
   private annCanvas: HTMLCanvasElement;
   private overlay: CanvasOverlay;
   private counter: HTMLElement;
+  private nextIn: HTMLElement;
+  private progress: HTMLElement;
+  private tick: ReturnType<typeof setInterval> | undefined;
   private buttons: Record<"prev" | "next" | "toggle-pause" | "exit", HTMLButtonElement>;
 
   private source: SlideshowSource | null = null;
@@ -66,6 +69,8 @@ export class Slideshow {
     // pointer events, and the "select" tool keeps its canvas inert.
     this.overlay = new CanvasOverlay(this.annCanvas, document.createElement("div"), defaultToolState());
     this.counter = this.root.querySelector(".slideshow-counter")!;
+    this.nextIn = this.root.querySelector(".slideshow-next-in")!;
+    this.progress = this.root.querySelector(".slideshow-progress i")!;
     const btn = (a: string) => this.root.querySelector<HTMLButtonElement>(`.slideshow-btn[data-action='${a}']`)!;
     this.buttons = { prev: btn("prev"), next: btn("next"), "toggle-pause": btn("toggle-pause"), exit: btn("exit") };
     this.buttons.prev.innerHTML = ICON_CHEVRON_LEFT;
@@ -115,6 +120,9 @@ export class Slideshow {
     this.show(ctl.state);
     ctl.start();
     this.updateBar(ctl.state);
+    // Timed mode: count down to the next page.
+    clearInterval(this.tick);
+    this.tick = setInterval(() => this.updateCountdown(), 250);
   }
 
   async stop(): Promise<void> {
@@ -129,6 +137,7 @@ export class Slideshow {
     this.renderTask = null;
     clearTimeout(this.idleTimer);
     clearTimeout(this.resizeTimer);
+    clearInterval(this.tick);
     window.removeEventListener("keydown", this.onKey, true);
     window.removeEventListener("resize", this.onResize);
     this.root.classList.add("hidden");
@@ -269,9 +278,15 @@ export class Slideshow {
   // ── Control bar ─────────────────────────────────────────────────────────────
 
   private updateBar(s: SlideshowState): void {
-    this.counter.textContent = s.ended
-      ? `${s.page} / ${s.pageCount} · ${this.t?.slideshowEnded ?? "End of the document"}`
-      : `${s.page} / ${s.pageCount}`;
+    const page = document.createElement("b");
+    page.textContent = String(s.page);
+    const total = document.createElement("small");
+    total.textContent = ` / ${s.pageCount}`;
+    this.counter.replaceChildren(page, total);
+    if (s.ended) this.counter.append(` \u00b7 ${this.t?.slideshowEnded ?? "End of the document"}`);
+    this.root.classList.toggle("timed", s.timed);
+    this.progress.style.width = `${(s.page / Math.max(1, s.pageCount)) * 100}%`;
+    this.updateCountdown();
     this.buttons.prev.disabled = s.isFirst;
     this.buttons.next.disabled = s.isLast;
     const pause = this.buttons["toggle-pause"];
@@ -282,6 +297,14 @@ export class Slideshow {
       ? (this.t?.slideshowResume ?? "Resume (P)")
       : (this.t?.slideshowPause ?? "Pause (P)");
     pause.setAttribute("aria-label", pause.title);
+  }
+
+  /** "Next in 3 s" while the timer runs. */
+  private updateCountdown(): void {
+    const ms = this.ctl?.remainingMs() ?? null;
+    this.nextIn.textContent = ms === null
+      ? ""
+      : (this.t?.slideshowNextIn ?? "Next in {n} s").replace("{n}", String(Math.ceil(ms / 1000)));
   }
 
   /** Shows the bar and the cursor, and hides them again after a moment of inactivity. */

@@ -1,5 +1,12 @@
 import { PdfViewer, PdfPageView } from "./pdf-viewer";
 import { Toolbar } from "./toolbar";
+import { TitleBar } from "./titlebar";
+import { ToolRail, type RailTool } from "./rail";
+import { splitPath } from "./titlebar";
+import { renderPageThumbnail } from "./thumbnails";
+import { Sheet } from "./sheet";
+import { Toaster, runOrReport, type ToastOptions } from "./toast";
+import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from "./shortcuts";
 import { CompressModal } from "./compress-modal";
 import { PrintModal } from "./print-modal";
 import { SignatureModal } from "./signature-modal";
@@ -14,7 +21,7 @@ import { Slideshow } from "./slideshow";
 import { fileNameOf, defaultMergedName } from "./merge-list";
 import { errorText, isPrintCancelled, describeLoadError } from "./print-errors";
 import { runPrintSession, failureReport, fileName } from "./print-session";
-import { getTranslations, applyTranslationsToDOM } from "./i18n";
+import { getTranslations, applyTranslationsToDOM, plural } from "./i18n";
 import { AnnotationStore } from "./annotation-store";
 import { AnnotationHistory } from "./annotation-history";
 import {
@@ -42,6 +49,7 @@ import {
   splitPdf,
   mergePdfs,
   pickDirectoryDialog,
+  showInFolder,
 } from "./tauri-bridge";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { tempDir, basename } from "@tauri-apps/api/path";
@@ -103,6 +111,28 @@ const splitModal         = new SplitModal();
 const mergeModal         = new MergeModal();
 const slideshowModal     = new SlideshowModal();
 const slideshow          = new Slideshow();
+const titleBar           = new TitleBar(appWindow);
+const rail               = new ToolRail(document.getElementById("rail")!);
+
+history.onChange = () => toolbar.setHistoryState(history.canUndo, history.canRedo);
+
+/** Shows the frame for an open document (rail, context bar, file name) or the welcome screen. */
+function showDocumentChrome(loaded: boolean): void {
+  document.getElementById("app")!.classList.toggle("no-rail", !loaded);
+  toolbar.setLoaded(loaded);
+  refreshDocName();
+}
+
+function refreshDocName(): void {
+  const path = viewer.isLoaded() ? filePath : null;
+  titleBar.setDocument(path);
+  // The document region is named after the file for screen readers.
+  const name = path ? splitPath(path)[0] : "";
+  document.getElementById("doc-heading")!.textContent = name;
+  const scroll = document.getElementById("viewer-scroll")!;
+  if (name) scroll.setAttribute("aria-label", name);
+  else scroll.removeAttribute("aria-label");
+}
 
 async function applyFitMode(): Promise<void> {
   if (!viewer.isLoaded() || fitMode === "none") return;
@@ -201,6 +231,8 @@ document.getElementById("viewer-scroll")!.addEventListener("focused-page-changed
 {
   const t = getTranslations(settingsModal.getSettings().language);
   toolbar.applyTranslations(t);
+  titleBar.applyTranslations(t);
+  rail.applyTranslations(t);
   compressModal.applyTranslations(t);
   pageManagerModal.applyTranslations(t);
   printModal.applyTranslations(t);
@@ -208,12 +240,16 @@ document.getElementById("viewer-scroll")!.addEventListener("focused-page-changed
   mergeModal.applyTranslations(t);
   slideshowModal.applyTranslations(t);
   slideshow.applyTranslations(t);
+  sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
+  fitHeadline();
 }
 settingsModal.onChange(s => {
   themeController.setMode(s.theme);
   const t = getTranslations(s.language);
   toolbar.applyTranslations(t);
+  titleBar.applyTranslations(t);
+  rail.applyTranslations(t);
   compressModal.applyTranslations(t);
   pageManagerModal.applyTranslations(t);
   printModal.applyTranslations(t);
@@ -221,8 +257,28 @@ settingsModal.onChange(s => {
   mergeModal.applyTranslations(t);
   slideshowModal.applyTranslations(t);
   slideshow.applyTranslations(t);
+  sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
+  fitHeadline();
 });
+
+/**
+ * The welcome headline is set very large; in languages with long words
+ * (Tamil, German…) its longest line may not fit the panel: shrink it until
+ * it does.
+ */
+function fitHeadline(): void {
+  const h = document.querySelector<HTMLElement>(".wl-headline");
+  if (!h || h.offsetParent === null) return;
+  h.style.fontSize = "";
+  let size = parseFloat(getComputedStyle(h).fontSize);
+  while (h.scrollWidth > h.clientWidth + 1 && size > 28) {
+    size -= 2;
+    h.style.fontSize = `${size}px`;
+  }
+}
+window.addEventListener("resize", fitHeadline);
+document.fonts?.ready.then(fitHeadline).catch(() => {});
 
 // ── Startup handling ──────────────────────────────────────────────────────────
 
@@ -244,7 +300,7 @@ settingsModal.onChange(s => {
  * queued file to the default printer, report failures in one dialog, close.
  */
 async function runPrintMode(): Promise<void> {
-  document.getElementById("toolbar-container")!.style.display = "none";
+  document.body.classList.add("print-mode");
   setWelcomeVisible(false);
   const status = document.createElement("div");
   status.className = "print-mode-status";
@@ -292,21 +348,21 @@ async function runPrintMode(): Promise<void> {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
+const toaster = new Toaster(document.getElementById("toast")!);
 
-function showToast(msg: string, isError = false): void {
-  const toast = document.getElementById("toast")!;
-  toast.textContent = msg;
-  toast.className = `toast${isError ? " error" : ""}`;
-  // Errors stay long enough to be read (and can be dismissed with a click);
-  // a new toast restarts the timer instead of being hidden by an older one.
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.add("hidden"), isError ? 15000 : 3000);
-  toast.onclick = isError ? () => toast.classList.add("hidden") : null;
+/** The translations of the language chosen in Settings. */
+function tr() {
+  return getTranslations(settingsModal.getSettings().language);
+}
+
+function showToast(msg: string, isError = false, extra: Omit<ToastOptions, "message" | "error"> = {}): void {
+  toaster.setLabels({ dismiss: tr().toastDismiss });
+  toaster.show({ message: msg, error: isError, ...extra });
 }
 
 function setDirty(val: boolean): void {
   isDirty = val;
+  toolbar.setDirty(val);
   if (val) { void registerCloseGuard(); }
   else      { unregisterCloseGuard(); }
 }
@@ -386,7 +442,10 @@ async function promptPassword(fp: string): Promise<void> {
     history.clear();
     setDirty(false);
     setWelcomeVisible(false);
-    toolbar.setLoaded(true);
+    // Sheets and Manage pages were set up for the previous document.
+    Sheet.closeCurrent();
+    pageManagerModal.close();
+    showDocumentChrome(true);
     toolbar.updatePageInfo(1, viewer.pageCount);
     toolbar.updateZoom(viewer.scale);
   } catch {
@@ -428,7 +487,10 @@ async function loadPdf(path: string): Promise<void> {
     history.clear();
     setDirty(false);
     setWelcomeVisible(false);
-    toolbar.setLoaded(true);
+    // Sheets and Manage pages were set up for the previous document.
+    Sheet.closeCurrent();
+    pageManagerModal.close();
+    showDocumentChrome(true);
     toolbar.updatePageInfo(1, viewer.pageCount);
     toolbar.updateZoom(viewer.scale);
   } catch (err: unknown) {
@@ -462,10 +524,19 @@ async function saveFile(forceDialog: boolean): Promise<void> {
     const fv: FormFieldValue[] = [...formValues.entries()].map(([name, value]) => ({ name, value }));
     await saveAnnotatedPdf(displayFilePath ?? filePath, target, store.getAll(), viewer.rotation, fv);
     filePath = target;
+    refreshDocName();
     setDirty(false);
-    showToast("Saved.");
+    const t = tr();
+    showToast(splitPath(target)[0], false, {
+      lead: t.toastSaved ?? "Saved.",
+      action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void runOrReport(() => showInFolder(target), msg => showToast(msg, true)) },
+    });
   } catch (err: unknown) {
-    showToast(`Save failed: ${err}`, true);
+    const t = tr();
+    showToast(errorText(err), true, {
+      lead: t.toastSaveFailed ?? "Could not save.",
+      action: { label: t.btnSaveAs, run: () => void saveFile(true) },
+    });
   }
 }
 
@@ -514,6 +585,7 @@ pageManagerModal.onConfirm(async (operations) => {
     }
     await loadPdf(tmpPath);
     filePath = originalPath;
+    refreshDocName();
     if (!displayFilePath) displayFilePath = tmpPath;
     setDirty(true);
     showToast("Pages updated.");
@@ -548,7 +620,7 @@ function openMergeModal(): void {
     ? (t.mergeUnsavedNote ?? "Unsaved changes to {name} are not included. Save them first to merge them.")
         .replace("{name}", fileNameOf(filePath))
     : null;
-  mergeModal.open(filePath ? [filePath] : [], note);
+  mergeModal.open(filePath ? [filePath] : [], note, filePath);
 }
 
 mergeModal.setConfirmHandler(async (paths) => {
@@ -666,15 +738,11 @@ toolbar.on(async (e) => {
       break;
 
     case "pages":
-      if (viewer.isLoaded() && viewer.document) {
-        pageManagerModal.open(viewer.document, viewer.pageCount);
-      }
+      openPages();
       break;
 
     case "split":
-      if (viewer.isLoaded() && filePath) {
-        splitModal.open(viewer.pageCount);
-      }
+      openSplit();
       break;
 
     case "merge":
@@ -774,106 +842,183 @@ toolbar.on(async (e) => {
       break;
 
     case "print":
-      if (viewer.isLoaded()) printModal.open(viewer.pageCount, viewer.currentPage, { w: viewer.pageWidthPt, h: viewer.pageHeightPt });
+      openPrint();
       break;
 
     case "settings":
-      settingsModal.open();
+      void openSettings();
+      break;
+
+    case "annotate-done":
+      setAnnotationMode(false);
       break;
 
     case "slideshow":
       openSlideshowModal(e.from);
       break;
 
-    case "undo": {
-      const prev = history.undo(store.getAll());
-      if (prev) { store.replaceAll(prev); syncAllPageOverlays(); setDirty(true); }
+    case "undo":
+      undo();
       break;
-    }
 
-    case "redo": {
-      const next = history.redo(store.getAll());
-      if (next) { store.replaceAll(next); syncAllPageOverlays(); setDirty(true); }
+    case "redo":
+      redo();
       break;
-    }
   }
 });
 
 // ── Keyboard shortcuts ────────────────────────────────────────────────────────
 
+async function zoomBy(dir: 1 | -1 | 0): Promise<void> {
+  if (!viewer.isLoaded()) return;
+  fitMode = "none"; toolbar.updateFitMode(fitMode);
+  await viewer.setScale(dir === 0 ? CSS_UNITS : snapZoom(viewer.scale, dir));
+  toolbar.updateZoom(viewer.scale);
+}
+
+function undo(): void {
+  const prev = history.undo(store.getAll());
+  if (prev) { store.replaceAll(prev); syncAllPageOverlays(); setDirty(true); }
+}
+
+function redo(): void {
+  const next = history.redo(store.getAll());
+  if (next) { store.replaceAll(next); syncAllPageOverlays(); setDirty(true); }
+}
+
+async function runShortcut(action: ShortcutAction): Promise<void> {
+  switch (action) {
+    case "slideshow-first":
+    case "slideshow-current":
+      if (!slideshowModal.isOpen()) openSlideshowModal(action === "slideshow-current" ? "current" : "first");
+      break;
+    case "undo": undo(); break;
+    case "redo": redo(); break;
+    case "open": if (await confirmUnsaved()) await openFile(); break;
+    case "save-as": await saveFile(true); break;
+    case "save": await saveFile(false); break;
+    case "print": openPrint(); break;
+    case "compress": if (filePath) compressModal.open(); break;
+    case "zoom-in": await zoomBy(1); break;
+    case "zoom-out": await zoomBy(-1); break;
+    case "zoom-reset": await zoomBy(0); break;
+    case "page-next": viewer.goToPage(viewer.currentPage + viewer.columnCount); break;
+    case "page-prev": viewer.goToPage(viewer.currentPage - viewer.columnCount); break;
+  }
+}
+
 document.addEventListener("keydown", async (e) => {
-  // F5 / Shift+F5: slideshow (before the input check: F5 would reload WebView2).
-  if (e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    e.preventDefault();
-    if (!slideshowModal.isOpen()) openSlideshowModal(e.shiftKey ? "current" : "first");
-    return;
-  }
-  const tag = (document.activeElement as HTMLElement)?.tagName ?? "";
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
-      (document.activeElement as HTMLElement)?.isContentEditable) return;
+  // F5 / Shift+F5 work even in a text field (F5 would reload WebView2).
+  const typing = isTyping(document.activeElement);
+  const action = typing ? globalShortcutFor(e) : shortcutFor(e);
+  if (!action) return;
+  // Page keys only act (and only swallow the key) with a document open.
+  if ((action === "page-next" || action === "page-prev") && !viewer.isLoaded()) return;
+  e.preventDefault();
+  await runShortcut(action);
+});
 
-  const ctrl  = e.ctrlKey || e.metaKey;
-  const shift = e.shiftKey;
+// ── Tool rail ─────────────────────────────────────────────────────────────────
 
-  if (ctrl && !shift && e.key === "z") {
-    e.preventDefault();
-    const prev = history.undo(store.getAll());
-    if (prev) { store.replaceAll(prev); syncAllPageOverlays(); setDirty(true); }
-    return;
+/** Back to the document: closes any sheet, Settings and Manage pages (asking before dropping page changes). */
+async function leavePages(): Promise<boolean> {
+  if (!(await confirmDiscardPages())) return false;
+  Sheet.closeCurrent();
+  settingsModal.close(false);
+  pageManagerModal.close();
+  return true;
+}
+
+function setAnnotationMode(on: boolean): void {
+  toolbar.setAnnotationMode(on);
+  rail.setActive(on ? "annotate" : "read");
+}
+
+function openPrint(): void {
+  if (viewer.isLoaded()) printModal.open(viewer.pageCount, viewer.currentPage, { w: viewer.pageWidthPt, h: viewer.pageHeightPt });
+}
+
+function openSplit(): void {
+  const doc = viewer.document;
+  if (!viewer.isLoaded() || !filePath || !doc) return;
+  const stem = splitPath(filePath)[0].replace(/\.pdf$/i, "");
+  splitModal.open(viewer.pageCount, stem, page => renderPageThumbnail(doc, page, 30));
+}
+
+// The rail shows which tool's sheet is open, then goes back to Read or Annotate.
+const SHEET_TOOLS: Record<string, RailTool> = {
+  "signature-modal": "sign",
+  "merge-modal": "merge",
+  "split-modal": "split",
+  "compress-modal": "compress",
+  "print-modal": "print",
+  "slideshow-modal": "present",
+};
+function restoreRail(): void {
+  rail.setActive(pageManagerModal.isOpen() ? "pages" : toolbar.annotationMode ? "annotate" : "read");
+}
+
+/** Manage pages has rotations or deletions not applied yet: ask before dropping them. */
+async function confirmDiscardPages(): Promise<boolean> {
+  if (!pageManagerModal.isOpen() || !pageManagerModal.hasChanges()) return true;
+  try {
+    return await ask("Discard the changes to the pages?", { title: "Manage pages", kind: "warning" });
+  } catch {
+    return window.confirm("Discard the changes to the pages?"); // browser preview
   }
-  if (ctrl && (e.key === "y" || (shift && e.key === "Z"))) {
-    e.preventDefault();
-    const next = history.redo(store.getAll());
-    if (next) { store.replaceAll(next); syncAllPageOverlays(); setDirty(true); }
-    return;
+}
+
+document.addEventListener("sheet-change", (e: Event) => {
+  const { id, open } = (e as CustomEvent<{ id: string; open: boolean }>).detail;
+  const tool = SHEET_TOOLS[id];
+  if (!tool) return;
+  if (open) {
+    // A sheet sits beside the document, or beside Manage pages (whose pending
+    // changes stay); Settings gives way. Focus is already in the sheet.
+    settingsModal.close(false);
+    rail.setActive(tool);
+  } else if (rail.current === tool) {
+    restoreRail();
   }
-  if (ctrl && !shift && e.key === "o") {
-    e.preventDefault();
-    if (await confirmUnsaved()) await openFile();
-    return;
-  }
-  if (ctrl && shift && e.key === "S") {
-    e.preventDefault();
-    await saveFile(true);
-    return;
-  }
-  if (ctrl && !shift && e.key === "s") {
-    e.preventDefault();
-    await saveFile(false);
-    return;
-  }
-  if (ctrl && !shift && e.key === "p") {
-    e.preventDefault();
-    if (viewer.isLoaded()) printModal.open(viewer.pageCount, viewer.currentPage, { w: viewer.pageWidthPt, h: viewer.pageHeightPt });
-    return;
-  }
-  if (ctrl && shift && e.key === "E") {
-    e.preventDefault();
-    if (filePath) compressModal.open();
-    return;
-  }
-  if (ctrl && (e.key === "+" || e.key === "=")) {
-    e.preventDefault();
-    if (viewer.isLoaded()) { fitMode = "none"; toolbar.updateFitMode(fitMode); await viewer.setScale(snapZoom(viewer.scale, 1));  toolbar.updateZoom(viewer.scale); }
-    return;
-  }
-  if (ctrl && e.key === "-") {
-    e.preventDefault();
-    if (viewer.isLoaded()) { fitMode = "none"; toolbar.updateFitMode(fitMode); await viewer.setScale(snapZoom(viewer.scale, -1)); toolbar.updateZoom(viewer.scale); }
-    return;
-  }
-  if (ctrl && e.key === "0") {
-    e.preventDefault();
-    if (viewer.isLoaded()) { fitMode = "none"; toolbar.updateFitMode(fitMode); await viewer.setScale(CSS_UNITS); toolbar.updateZoom(viewer.scale); }
-    return;
-  }
-  if (!ctrl && (e.key === "ArrowRight" || e.key === "PageDown")) {
-    if (viewer.isLoaded()) { e.preventDefault(); viewer.goToPage(viewer.currentPage + viewer.columnCount); }
-    return;
-  }
-  if (!ctrl && (e.key === "ArrowLeft" || e.key === "PageUp")) {
-    if (viewer.isLoaded()) { e.preventDefault(); viewer.goToPage(viewer.currentPage - viewer.columnCount); }
-    return;
+});
+
+// Manage pages and Settings take over the work area; the rail stays.
+function openPages(): void {
+  if (!viewer.isLoaded() || !viewer.document) return;
+  if (pageManagerModal.isOpen()) { rail.setActive("pages"); return; } // keep its pending changes
+  Sheet.closeCurrent();
+  settingsModal.close(false);
+  void pageManagerModal.open(viewer.document, viewer.pageCount);
+  rail.setActive("pages");
+}
+
+async function openSettings(): Promise<void> {
+  if (!(await confirmDiscardPages())) return;
+  Sheet.closeCurrent();
+  pageManagerModal.close();
+  settingsModal.open();
+  rail.setActive("settings");
+}
+
+pageManagerModal.onClose(() => { if (rail.current === "pages") restoreRail(); });
+settingsModal.onClose(() => { if (rail.current === "settings") restoreRail(); });
+
+rail.onSelect((tool: RailTool) => {
+  switch (tool) {
+    case "read":
+      void leavePages().then(ok => { if (ok) setAnnotationMode(false); else rail.setActive("pages"); });
+      break;
+    case "annotate":
+      void leavePages().then(ok => { if (ok) setAnnotationMode(!toolbar.annotationMode); else rail.setActive("pages"); });
+      break;
+    case "sign": sigModal.open(); break;
+    case "pages": openPages(); break;
+    case "split": openSplit(); break;
+    case "merge": openMergeModal(); break;
+    case "compress": if (filePath) compressModal.open(); break;
+    case "print": openPrint(); break;
+    case "present": openSlideshowModal("first"); break;
+    case "settings": void openSettings(); break;
   }
 });
 
@@ -960,7 +1105,9 @@ document.addEventListener("mousedown", (e: MouseEvent) => {
 
 window.addEventListener("keydown", async (e: KeyboardEvent) => {
   if (e.ctrlKey && (e.key === "+" || e.key === "=" || e.key === "-")) {
-    if (!viewer.isLoaded()) return;
+    // Already zoomed by the shortcut handler (it runs first, on document):
+    // only zoom here when a text field had focus. Zooming twice skipped a step.
+    if (e.defaultPrevented || !viewer.isLoaded()) return;
     e.preventDefault();
     fitMode = "none"; toolbar.updateFitMode(fitMode);
     await viewer.setScale(snapZoom(viewer.scale, e.key === "-" ? -1 : 1));
@@ -968,6 +1115,7 @@ window.addEventListener("keydown", async (e: KeyboardEvent) => {
     return;
   }
   if (e.key !== "Escape") return;
+  const handled = e.defaultPrevented; // a menu, Manage pages or Settings took it
   if (pendingSignature) {
     pendingSignature = null;
     hideSigPreview();
@@ -981,6 +1129,9 @@ window.addEventListener("keydown", async (e: KeyboardEvent) => {
     editingShapeAnn = null;
     toolbar.hideTextStyles();
     toolbar.hideShapeStyles();
+  } else if (!handled && Sheet.isAnyOpen()) {
+    // Esc closes the open sheet even when focus is outside it (e.g. on the document).
+    Sheet.closeCurrent(true);
   }
 });
 
@@ -996,15 +1147,34 @@ document.getElementById("viewer-scroll")!.addEventListener("wheel", async (e: Wh
 
 // ── Drag-drop ─────────────────────────────────────────────────────────────────
 
+/** Shows what dropping will do: open the file, or merge several. */
+function showDropOverlay(paths: string[]): void {
+  const t = tr();
+  const pdfs = paths.filter(p => p.toLowerCase().endsWith(".pdf"));
+  const merging = mergeModal.isOpen() || pdfs.length >= 2;
+  document.getElementById("drop-file")!.textContent = pdfs.length >= 2
+    ? plural(t, "mergeFilesOne", "mergeFilesOther", pdfs.length)
+    : splitPath(paths[0] ?? "")[0];
+  document.getElementById("drop-title")!.textContent = merging
+    ? (mergeModal.isOpen() ? t.dropAddTitle : t.mergeTitle) ?? ""
+    : t.dropTitle ?? "";
+  document.getElementById("drop-sub")!.textContent = merging ? "" : t.dropSub ?? "";
+  document.getElementById("drop-overlay")!.classList.remove("hidden");
+}
+
+function hideDropOverlay(): void {
+  document.getElementById("drop-overlay")!.classList.add("hidden");
+}
+
 (async () => {
   try {
     await appWindow.onDragDropEvent(async (event) => {
-      if (event.payload.type === "over") {
-        document.body.classList.add("drag-over");
+      if (event.payload.type === "enter") {
+        if (!slideshow.isActive()) showDropOverlay(event.payload.paths);
       } else if (event.payload.type === "leave") {
-        document.body.classList.remove("drag-over");
+        hideDropOverlay();
       } else if (event.payload.type === "drop") {
-        document.body.classList.remove("drag-over");
+        hideDropOverlay();
         if (slideshow.isActive()) return; // the slideshow keeps showing its document
         if (mergeModal.isOpen()) {
           // Files dropped while merging are added to the list.
@@ -1013,7 +1183,14 @@ document.getElementById("viewer-scroll")!.addEventListener("wheel", async (e: Wh
           if (pdfs.length < event.payload.paths.length) showToast("Only PDF files can be merged.", true);
           return;
         }
-        const pdfPath = event.payload.paths.find((p: string) => p.toLowerCase().endsWith(".pdf"));
+        const pdfs = event.payload.paths.filter((p: string) => p.toLowerCase().endsWith(".pdf"));
+        if (pdfs.length >= 2) {
+          // Several PDFs: merge them (the open document is not replaced).
+          mergeModal.open(pdfs);
+          if (pdfs.length < event.payload.paths.length) showToast("Only PDF files can be merged.", true);
+          return;
+        }
+        const pdfPath = pdfs[0];
         if (pdfPath) {
           if (await confirmUnsaved()) void loadPdf(pdfPath);
         } else if (event.payload.paths.length > 0) {

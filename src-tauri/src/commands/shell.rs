@@ -308,3 +308,55 @@ pub fn open_default_apps_settings() -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+
+/// The argument that makes explorer.exe open the folder of `path` with the
+/// file selected. Refuses paths explorer would misread (quotes) and files
+/// that don't exist.
+fn select_in_folder_arg(path: &str) -> Result<String, String> {
+    if path.is_empty() || path.contains('"') {
+        return Err(format!("Not a valid file path: {path}"));
+    }
+    if !std::path::Path::new(path).is_file() {
+        return Err(format!("File not found: {path}"));
+    }
+    Ok(format!("/select,\"{path}\""))
+}
+
+/// Opens File Explorer on the folder of `path`, with the file selected
+/// (the "Show in folder" action of the save toast).
+#[tauri::command]
+pub fn show_in_folder(path: String) -> Result<(), String> {
+    let arg = select_in_folder_arg(&path)?;
+    let mut cmd = Command::new("explorer.exe");
+    #[cfg(target_os = "windows")]
+    {
+        // explorer.exe parses its own command line: pass the quoted path as is.
+        use std::os::windows::process::CommandExt;
+        cmd.raw_arg(arg);
+    }
+    #[cfg(not(target_os = "windows"))]
+    cmd.arg(arg);
+    cmd.spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod show_in_folder_tests {
+    use super::select_in_folder_arg;
+
+    #[test]
+    fn quotes_the_path_for_explorer() {
+        let file = std::env::temp_dir().join(format!("pdf-rider show folder {}.pdf", std::process::id()));
+        std::fs::write(&file, b"%PDF-1.4").unwrap();
+        let path = file.to_string_lossy().into_owned();
+        assert_eq!(select_in_folder_arg(&path).unwrap(), format!("/select,\"{path}\""));
+        std::fs::remove_file(&file).unwrap();
+    }
+
+    #[test]
+    fn refuses_quotes_and_missing_files() {
+        assert!(select_in_folder_arg("C:\\a\"b.pdf").is_err());
+        assert!(select_in_folder_arg("").is_err());
+        assert!(select_in_folder_arg("C:\\definitely\\not\\here.pdf").is_err());
+    }
+}
