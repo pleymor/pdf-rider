@@ -5,6 +5,7 @@ import {
   normalizePrefs,
   type SlideshowPrefs,
 } from "./slideshow-state";
+import { Sheet } from "./sheet";
 
 export interface SlideshowRequest extends SlideshowPrefs {
   startPage: number;
@@ -18,6 +19,7 @@ type ConfirmHandler = (req: SlideshowRequest) => void;
  */
 export class SlideshowModal {
   private backdrop: HTMLElement;
+  private sheet: Sheet;
   private form: HTMLFormElement;
   private startRadios: HTMLInputElement[];
   private bgRadios: HTMLInputElement[];
@@ -33,6 +35,7 @@ export class SlideshowModal {
 
   constructor() {
     this.backdrop = document.getElementById("slideshow-modal")!;
+    this.sheet = new Sheet(this.backdrop);
     this.form = document.getElementById("slideshow-form") as HTMLFormElement;
     const radios = (name: string) =>
       Array.from(this.form.querySelectorAll<HTMLInputElement>(`input[name='${name}']`));
@@ -49,7 +52,7 @@ export class SlideshowModal {
 
   onConfirm(cb: ConfirmHandler): void { this.handlers.push(cb); }
 
-  isOpen(): boolean { return !this.backdrop.classList.contains("hidden"); }
+  isOpen(): boolean { return this.sheet.isOpen(); }
 
   applyTranslations(t: Translations): void {
     this.t = t;
@@ -67,11 +70,10 @@ export class SlideshowModal {
     this.loopInput.checked = prefs.loop;
     this.refreshCurrentLabel();
     this.refreshLoop();
-    this.backdrop.classList.remove("hidden");
-    this.startBtn.focus();
+    this.sheet.open(this.startBtn);
   }
 
-  close(): void { this.backdrop.classList.add("hidden"); }
+  close(): void { this.sheet.close(); }
 
   private check(radios: HTMLInputElement[], value: string): void {
     for (const r of radios) r.checked = r.value === value;
@@ -97,10 +99,7 @@ export class SlideshowModal {
     const cancel = () => this.close();
     document.getElementById("slideshow-close-btn")!.addEventListener("click", cancel);
     document.getElementById("slideshow-cancel-btn")!.addEventListener("click", cancel);
-    this.backdrop.addEventListener("click", e => { if (e.target === this.backdrop) cancel(); });
-    this.backdrop.addEventListener("keydown", e => {
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); }
-    });
+    // Esc is handled by the sheet.
 
     for (const r of this.modeRadios) r.addEventListener("change", () => this.refreshLoop());
     // Typing an interval means timed advance.

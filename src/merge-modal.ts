@@ -1,4 +1,8 @@
-import type { Translations } from "./i18n";
+import { plural, type Translations } from "./i18n";
+import { Sheet } from "./sheet";
+import { splitPath } from "./titlebar";
+import { fileThumbnail } from "./thumbnails";
+import { ICON_C_GRIP, ICON_C_ARROW_UP, ICON_C_ARROW_DOWN, ICON_C_CLOSE } from "./icons";
 import { MergeList, fileNameOf, type MergeItem } from "./merge-list";
 import { checkMergeInput, openPdfsDialog } from "./tauri-bridge";
 import { errorText } from "./print-errors";
@@ -11,13 +15,16 @@ import { errorText } from "./print-errors";
 type ConfirmHandler = (paths: string[]) => Promise<boolean>;
 
 // Arrow characters fall back to a colour emoji font on Windows: draw them.
-const ICON_UP = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const ICON_DOWN = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3.5 8.5L8 13l4.5-4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const ICON_REMOVE = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const ICON_UP = ICON_C_ARROW_UP;
+const ICON_DOWN = ICON_C_ARROW_DOWN;
+const ICON_REMOVE = ICON_C_CLOSE;
 
 /** File › Merge PDFs…: the list of files to combine, in order. */
 export class MergeModal {
   private backdrop: HTMLElement;
+  private sheet: Sheet;
+  /** The document open in the viewer, labelled as such in the list. */
+  private openDocPath: string | null = null;
   private listEl: HTMLOListElement;
   private emptyEl: HTMLElement;
   private noteEl: HTMLElement;
@@ -35,6 +42,7 @@ export class MergeModal {
 
   constructor() {
     this.backdrop = document.getElementById("merge-modal")!;
+    this.sheet = new Sheet(this.backdrop);
     this.listEl = document.getElementById("merge-list") as HTMLOListElement;
     this.emptyEl = document.getElementById("merge-empty")!;
     this.noteEl = document.getElementById("merge-note")!;
@@ -56,26 +64,26 @@ export class MergeModal {
   }
 
   isOpen(): boolean {
-    return !this.backdrop.classList.contains("hidden");
+    return this.sheet.isOpen();
   }
 
   /**
    * Opens the dialog with `paths` as the starting list. `note`, when given,
    * is shown above the list (e.g. that unsaved changes are not included).
    */
-  open(paths: string[], note: string | null = null): void {
+  open(paths: string[], note: string | null = null, openDocPath: string | null = null): void {
+    this.openDocPath = openDocPath;
     this.list.clear();
     this.busy = false;
     this.noteEl.textContent = note ?? "";
     this.noteEl.classList.toggle("hidden", !note);
-    this.backdrop.classList.remove("hidden");
     this.addFiles(paths);
-    this.addBtn.focus();
+    this.sheet.open(this.addBtn);
   }
 
   close(): void {
     if (this.busy) return;
-    this.backdrop.classList.add("hidden");
+    this.sheet.close();
   }
 
   /** Appends files to the list and checks each one in the background. */
@@ -102,15 +110,10 @@ export class MergeModal {
   private bind(): void {
     this.closeBtn.addEventListener("click", () => this.close());
     this.cancelBtn.addEventListener("click", () => this.close());
-    this.backdrop.addEventListener("click", (e) => {
-      if (e.target === this.backdrop) this.close();
-    });
+    // While merging, Esc must not close the sheet (the sheet handles Esc otherwise).
     this.backdrop.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        this.close();
-      }
-    });
+      if (e.key === "Escape" && this.busy) e.stopImmediatePropagation();
+    }, { capture: true });
     this.addBtn.addEventListener("click", async () => {
       const paths = await openPdfsDialog();
       if (paths.length > 0) this.addFiles(paths);
@@ -158,9 +161,21 @@ export class MergeModal {
     } else if (readiness === "has-errors") {
       text = this.tr("mergeHasErrors", "Remove the files that cannot be merged.");
     } else {
-      text = this.tr("mergeSummary", "{files} files, {pages} pages in total.")
-        .replace("{files}", String(this.list.items.length))
-        .replace("{pages}", String(this.list.totalPages()));
+      text = "";
+    }
+    const t = this._t ?? {};
+    const files = this.list.items.length;
+    const pages = this.list.totalPages();
+    document.getElementById("merge-files")!.textContent =
+      files ? plural(t, "mergeFilesOne", "mergeFilesOther", files) : "";
+    const pagesEl = document.getElementById("merge-pages")!;
+    pagesEl.replaceChildren();
+    if (readiness === "ready") {
+      // "9 pages" with the number set large: split the template around {n}.
+      const [before, after = ""] = plural(t, "mergePagesOne", "mergePagesOther", pages, { n: "\u0000" }).split("\u0000");
+      const b = document.createElement("b");
+      b.textContent = String(pages);
+      pagesEl.append(before, b, after);
     }
     this.summaryEl.textContent = text;
     this.summaryEl.classList.toggle("error", !this.busy && readiness === "has-errors");
@@ -177,14 +192,25 @@ export class MergeModal {
 
     const handle = document.createElement("span");
     handle.className = "merge-handle";
-    handle.textContent = "⠇⠇";
+    handle.innerHTML = ICON_C_GRIP;
     handle.title = this.tr("mergeDragHandle", "Drag to reorder");
     handle.setAttribute("aria-hidden", "true");
     this.bindDrag(handle, li, item.id);
 
     const num = document.createElement("span");
-    num.className = "merge-index";
-    num.textContent = `${index + 1}.`;
+    num.className = "merge-index order";
+    num.textContent = `${index + 1}`;
+
+    const thumb = document.createElement("span");
+    thumb.className = "merge-thumb";
+    thumb.setAttribute("aria-hidden", "true");
+    void fileThumbnail(item.path).then(src => {
+      if (!src) return;
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = "";
+      thumb.append(img);
+    });
 
     const file = document.createElement("div");
     file.className = "merge-file";
@@ -195,7 +221,11 @@ export class MergeModal {
     const meta = document.createElement("span");
     meta.className = "merge-meta";
     if (item.status.state === "ok") {
-      meta.textContent = this.tr("mergePages", "{n} page(s)").replace("{n}", String(item.status.pages));
+      const pages = plural(this._t ?? {}, "mergePagesOne", "mergePagesOther", item.status.pages);
+      const where = item.path === this.openDocPath
+        ? this.tr("mergeOpenDoc", "the open document")
+        : splitPath(item.path)[1];
+      meta.textContent = where ? `${pages} \u00b7 ${where}` : pages;
     } else if (item.status.state === "checking") {
       meta.textContent = this.tr("mergeChecking", "Checking…");
     } else {
@@ -219,13 +249,16 @@ export class MergeModal {
     });
     for (const b of [up, down, remove]) b.disabled ||= this.busy;
 
-    li.append(handle, num, file, up, down, remove);
+    const actions = document.createElement("span");
+    actions.className = "merge-actions";
+    actions.append(up, down, remove);
+    li.append(handle, num, thumb, file, actions);
     return li;
   }
 
   private rowButton(icon: string, title: string, role: string, disabled: boolean, action: () => void): HTMLButtonElement {
     const b = document.createElement("button");
-    b.className = "icon-btn merge-row-btn";
+    b.className = "ib merge-row-btn";
     b.innerHTML = icon; // constant SVG markup
     b.title = title;
     b.setAttribute("aria-label", title);
@@ -270,7 +303,7 @@ export class MergeModal {
       this.listEl.insertBefore(li, others[index] ?? null);
       this.list.moveTo(id, index);
       this.listEl.querySelectorAll<HTMLElement>(".merge-index").forEach((el, i) => {
-        el.textContent = `${i + 1}.`;
+        el.textContent = `${i + 1}`;
       });
     });
     const end = () => {

@@ -34,6 +34,230 @@
           <div id="page-flag" class="pageflag" hidden></div>
         </div>
       </div>
+      <!-- Side sheets (src/sheet.ts): tools open beside the document, one at a time. -->
+      <aside id="signature-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sig-title">
+        <header class="sheet-head">
+          <h2 id="sig-title" data-i18n="welcomeFeatSign">Sign</h2>
+          <button type="button" id="sig-close-btn" class="ib sheet-close" title="Cancel" aria-label="Cancel" data-i18n-title="sigCancel" data-i18n-aria="sigCancel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </header>
+        <p class="sheet-lede" data-i18n="signLede">Pick a saved signature or draw a new one, then click on the page where it goes.</p>
+        <div class="sheet-body">
+          <div id="sig-saved-section" class="sig-saved-section hidden">
+            <h3 class="field-label" data-i18n="sigSaved">Saved Signatures</h3>
+            <div id="sig-saved-list" class="sig-saved-list"></div>
+          </div>
+          <h3 class="field-label" data-i18n="signNewSignature">New signature</h3>
+          <div class="seg full" role="group">
+            <button type="button" id="sig-draw-btn" class="seg-btn on" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M2.49913 12.6251C2.61913 12.6251 2.73913 12.6051 2.85713 12.5661L6.29013 11.4201L13.2891 4.4221C14.0191 3.6911 14.0191 2.5011 13.2891 1.7701L12.2291 0.710098C11.4971 -0.0199023 10.3091 -0.0199023 9.57713 0.710098L2.57813 7.7091L1.43313 11.1451C1.29813 11.5511 1.40213 11.9931 1.70513 12.2951C1.92113 12.5101 2.20613 12.6251 2.49913 12.6251ZM10.4611 1.5951C10.7031 1.3511 11.1021 1.3511 11.3441 1.5951L12.4051 2.6561C12.6491 2.8991 12.6491 3.2961 12.4051 3.5391L11.3401 4.6051L9.39513 2.6601L10.4611 1.5951ZM3.67013 8.3851L8.51013 3.5451L10.4541 5.4891L5.61413 10.3301L2.69713 11.3031L3.67013 8.3851Z" fill="currentColor"/><path d="M14.8169 13.314L13.0229 13.862C12.3309 14.073 11.5909 14.111 10.8859 13.968L8.80391 13.551C7.58491 13.308 6.29791 13.48 5.18491 14.036C3.95291 14.652 2.46691 14.412 1.49191 13.436L1.44091 13.385L0.60791 14.321C1.46291 15.175 2.59991 15.625 3.75291 15.625C4.42891 15.625 5.10991 15.471 5.74391 15.153C6.60891 14.721 7.60891 14.586 8.55891 14.777L10.6409 15.194C11.5509 15.376 12.5009 15.327 13.3879 15.056L15.1819 14.508L14.8169 13.314Z" fill="currentColor"/></svg><span data-i18n="signDraw">Draw</span></button>
+            <button type="button" id="sig-image-btn" class="seg-btn" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M1.5 4a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.7H13a1.5 1.5 0 0 1 1.5 1.5v6.8A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5V4Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span data-i18n="signImageFile">Image file…</span></button>
+          </div>
+          <div class="sig-pad">
+            <canvas id="signature-canvas" width="410" height="188" tabindex="0" role="img" aria-label="Signature pad: draw with the mouse, pen or finger" data-i18n-aria="signPadLabel"></canvas>
+            <span class="sig-pad-x" aria-hidden="true">×</span>
+            <span class="sig-pad-line" aria-hidden="true"></span>
+          </div>
+          <label class="check">
+            <input type="checkbox" id="sig-save-check" checked />
+            <span data-i18n="signSaveForNext">Save this signature for next time</span>
+          </label>
+        </div>
+        <footer class="sheet-foot">
+          <button type="button" id="sig-clear-btn" class="btn ghost" data-i18n="sigClear">Clear</button>
+          <button type="button" id="sig-place-btn" class="btn brand"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M11.618 12.868L11.254 13.25H10.423C10.335 13.396 10.182 13.5 10 13.5H2C1.725 13.5 1.5 13.275 1.5 13V2C1.5 1.725 1.725 1.5 2 1.5H6.939L7 1.561V4.5C7 4.776 7.224 5 7.5 5H10.439L10.5 5.061V6.515L12 5.015V4.75C12 4.551 11.921 4.36 11.78 4.22L7.78 0.22C7.64 0.079 7.449 0 7.25 0H2C0.895 0 0 0.895 0 2V13C0 14.105 0.895 15 2 15H10C11.105 15 12 14.105 12 13V12.486L11.618 12.868Z" fill="currentColor"/><path d="M13.836 4.946C13.962 4.819 14.13 4.75 14.309 4.75C14.487 4.75 14.655 4.819 14.782 4.945L15.805 5.969C15.931 6.094 16 6.262 16 6.441C16 6.621 15.931 6.789 15.805 6.915L14.9397 7.78033L12.9707 5.81134L13.836 4.946Z" fill="currentColor"/><path d="M12.4403 6.34167L8.84 9.942C8.793 9.989 8.767 10.052 8.767 10.119V11.75C8.767 11.888 8.879 12 9.017 12H10.616L10.793 11.927L14.4093 8.31067L12.4403 6.34167Z" fill="currentColor"/></svg><span data-i18n="signPlace">Place on page</span></button>
+        </footer>
+      </aside>
+
+      <aside id="merge-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="merge-title-span">
+        <header class="sheet-head">
+          <h2 id="merge-title-span" data-i18n="mergeTitle">Merge PDFs</h2>
+          <button type="button" id="merge-close-btn" class="ib sheet-close" title="Cancel" aria-label="Cancel" data-i18n-title="mergeClose" data-i18n-aria="mergeClose"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </header>
+        <p class="sheet-lede" data-i18n="mergeHint">Files are combined from top to bottom. Drag them or use the arrows to change the order.</p>
+        <div class="sheet-body">
+          <p id="merge-note" class="note hidden"></p>
+          <ol id="merge-list" class="merge-list hidden"></ol>
+          <div id="merge-empty" class="merge-empty hidden" data-i18n="mergeEmpty">No files yet. Add PDF files, or drop them on this window.</div>
+          <button type="button" id="merge-add-btn" class="add-drop"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="mergeAddOrDrop">Add files, or drop them here</span></button>
+          <div class="merge-total">
+            <span id="merge-files"></span>
+            <span id="merge-pages"></span>
+          </div>
+          <div id="merge-summary" class="merge-summary" aria-live="polite"></div>
+        </div>
+        <footer class="sheet-foot">
+          <button type="button" id="merge-cancel-btn" class="btn" data-i18n="mergeCancelBtn">Cancel</button>
+          <button type="button" id="merge-apply-btn" class="btn brand" disabled><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M1 2C1 1.44772 1.44772 1 2 1H6C6.55228 1 7 1.44772 7 2V6C7 6.55228 6.55228 7 6 7H2C1.44772 7 1 6.55228 1 6V2ZM2.5 2.5V5.5H5.5V2.5H2.5ZM9 2C9 1.44772 9.44772 1 10 1H14C14.5523 1 15 1.44772 15 2V6C15 6.55228 14.5523 7 14 7H10C9.44772 7 9 6.55228 9 6V2ZM10.5 2.5V5.5H13.5V2.5H10.5ZM3.25 9H12.75L8 13.75L3.25 9Z" fill="currentColor"/><path d="M4 7.5V9H5.5V7.5H4ZM10.5 7.5V9H12V7.5H10.5ZM2 14.5H14V16H2V14.5Z" fill="currentColor"/></svg><span data-i18n="mergeApplyBtn">Merge &amp; Save As…</span></button>
+        </footer>
+      </aside>
+
+      <aside id="split-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="split-title-span">
+        <header class="sheet-head">
+          <h2 id="split-title-span" data-i18n="splitTitle">Split PDF</h2>
+          <button type="button" id="split-close-btn" class="ib sheet-close" title="Cancel" aria-label="Cancel" data-i18n-title="splitClose" data-i18n-aria="splitClose"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </header>
+        <p id="split-lede" class="sheet-lede"></p>
+        <div class="sheet-body">
+          <div class="split-options" role="radiogroup" aria-labelledby="split-title-span">
+            <label class="radio">
+              <input type="radio" name="split-mode" value="each" />
+              <span data-i18n="splitEachPage">Every page into its own file</span>
+            </label>
+            <label class="radio">
+              <input type="radio" name="split-mode" value="every" checked />
+              <span data-i18n="splitEveryNPrefix">Every</span>
+              <input type="number" id="split-every-n" class="field-input num-input" value="1" min="1" aria-labelledby="split-every-n-suffix" />
+              <span id="split-every-n-suffix">pages per file</span>
+            </label>
+            <label class="radio">
+              <input type="radio" name="split-mode" value="custom" />
+              <span data-i18n="splitCustomRanges">Custom ranges</span>
+            </label>
+            <input type="text" id="split-custom-input" class="field-input wide-input indent" placeholder="For example 1-3, 5, 7-9" data-i18n-placeholder="splitRangesExample" disabled />
+          </div>
+          <div id="split-summary" class="split-summary" aria-live="polite"></div>
+          <h3 id="split-creates" class="field-label"></h3>
+          <ul id="split-parts" class="parts"></ul>
+        </div>
+        <footer class="sheet-foot">
+          <button type="button" id="split-cancel-btn" class="btn" data-i18n="splitCancelBtn">Cancel</button>
+          <button type="button" id="split-apply-btn" class="btn brand"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M1.5 4a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.7H13a1.5 1.5 0 0 1 1.5 1.5v6.8A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5V4Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span data-i18n="splitApplyBtn">Choose Folder &amp; Split…</span></button>
+        </footer>
+      </aside>
+
+      <aside id="compress-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="compress-title-span">
+        <header class="sheet-head">
+          <h2 id="compress-title-span" data-i18n="compressTitle">Compress PDF</h2>
+          <button type="button" id="compress-close-btn" class="ib sheet-close" title="Cancel" aria-label="Cancel" data-i18n-title="compressClose" data-i18n-aria="compressClose"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </header>
+        <p class="sheet-lede" data-i18n="compressLede">Your original file is kept. You choose where to save the smaller copy.</p>
+        <div class="sheet-body">
+          <div class="card-options" role="radiogroup" aria-labelledby="compress-title-span">
+            <label class="card-opt">
+              <input type="radio" name="compress-level" value="screen" />
+              <span class="card-opt-text">
+                <span id="compress-screen-label" class="card-opt-title" data-i18n="compressScreen">Screen</span>
+                <span class="card-opt-desc" data-i18n="compressScreenDesc">Smallest file, lower quality</span>
+              </span>
+            </label>
+            <label class="card-opt">
+              <input type="radio" name="compress-level" value="ebook" checked />
+              <span class="card-opt-text">
+                <span id="compress-ebook-label" class="card-opt-title" data-i18n="compressEbook">Ebook</span>
+                <span class="card-opt-desc" data-i18n="compressEbookDesc">Balanced size and quality</span>
+              </span>
+            </label>
+            <label class="card-opt">
+              <input type="radio" name="compress-level" value="print" />
+              <span class="card-opt-text">
+                <span id="compress-print-label" class="card-opt-title" data-i18n="compressPrint">Print</span>
+                <span class="card-opt-desc" data-i18n="compressPrintDesc">Good quality, moderate reduction</span>
+              </span>
+            </label>
+          </div>
+          <p class="note"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 7v4.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="4.8" r=".9" fill="currentColor"/></svg><span data-i18n="compressNote">After saving, PDF Rider tells you how much smaller the copy is.</span></p>
+        </div>
+        <footer class="sheet-foot">
+          <button type="button" id="compress-cancel-btn" class="btn" data-i18n="printCancelBtn">Cancel</button>
+          <button type="button" id="compress-apply-btn" class="btn brand"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M2 7.25C1.58579 7.25 1.25 7.58579 1.25 8C1.25 8.41421 1.58579 8.75 2 8.75H14C14.4142 8.75 14.75 8.41421 14.75 8C14.75 7.58579 14.4142 7.25 14 7.25H2Z" fill="currentColor"/><path d="M3.75 4.25L8 0L12.25 4.25H9.5V6.25H6.5V4.25H3.75Z" fill="currentColor"/><path d="M12.25 11.75L8 16L3.75 11.75H6.5V9.75H9.5V11.75H12.25Z" fill="currentColor"/></svg><span data-i18n="compressApply">Compress &amp; Save As…</span></button>
+        </footer>
+      </aside>
+
+      <aside id="print-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="print-title-span">
+        <header class="sheet-head">
+          <h2 id="print-title-span" data-i18n="printTitle">Print</h2>
+          <button type="button" id="print-close-btn" class="ib sheet-close" title="Cancel" aria-label="Cancel" data-i18n-title="printCancel" data-i18n-aria="printCancel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </header>
+        <div class="sheet-body">
+          <label class="field-label" id="print-printer-label" for="print-printer-select" data-i18n="printPrinter">Printer</label>
+          <div class="select-field">
+            <span class="select-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M13 4H12V2C12 1.46957 11.7893 0.960859 11.4142 0.585786C11.0391 0.210714 10.5304 0 10 0L6 0C5.46957 0 4.96086 0.210714 4.58579 0.585786C4.21071 0.960859 4 1.46957 4 2V4H3C2.46957 4 1.96086 4.21071 1.58579 4.58579C1.21071 4.96086 1 5.46957 1 6V11C1 11.5304 1.21071 12.0391 1.58579 12.4142C1.96086 12.7893 2.46957 13 3 13H4V14C4 14.5304 4.21071 15.0391 4.58579 15.4142C4.96086 15.7893 5.46957 16 6 16H10C10.5304 16 11.0391 15.7893 11.4142 15.4142C11.7893 15.0391 12 14.5304 12 14V13H13C13.5304 13 14.0391 12.7893 14.4142 12.4142C14.7893 12.0391 15 11.5304 15 11V6C15 5.46957 14.7893 4.96086 14.4142 4.58579C14.0391 4.21071 13.5304 4 13 4ZM10.75 14.15L10.15 14.75H5.85L5.25 14.15V10H10.75V14.15ZM10.75 4H5.25V1.85L5.85 1.25H10.15L10.75 1.85V4ZM13 7.6L12.6 8H11.4L11 7.6V6.4L11.4 6H12.6L13 6.4V7.6Z" fill="currentColor"/></svg></span>
+            <select id="print-printer-select" class="field-input"></select>
+          </div>
+          <div id="print-no-printers" class="note error hidden" data-i18n="printNoPrinters">No printers found</div>
+          <h3 class="field-label" id="print-pages-label" data-i18n="printPages">Pages</h3>
+          <div class="seg full" role="radiogroup" aria-labelledby="print-pages-label">
+            <label class="seg-opt"><input type="radio" name="print-range" value="all" checked /><span id="print-all-label">All</span></label>
+            <label class="seg-opt"><input type="radio" name="print-range" value="current" /><span id="print-current-label">Current page</span></label>
+            <label class="seg-opt"><input type="radio" name="print-range" value="custom" /><span data-i18n="printCustomRange">Custom</span></label>
+          </div>
+          <input type="text" id="print-range-input" class="field-input wide-input" placeholder="1-3, 5, 7-9" data-i18n-placeholder="splitRangesExample" aria-labelledby="print-pages-label" disabled />
+          <div class="row2">
+            <div>
+              <label class="field-label" id="print-copies-label" for="print-copies" data-i18n="printCopies">Copies</label>
+              <input type="number" id="print-copies" class="field-input wide-input" value="1" min="1" max="99" />
+            </div>
+            <div>
+              <h3 class="field-label" id="print-orient-label" data-i18n="printOrientation">Orientation</h3>
+              <div class="seg full" role="radiogroup" aria-labelledby="print-orient-label">
+                <label class="seg-opt"><input type="radio" name="print-orient" value="portrait" checked /><span data-i18n="printPortrait">Portrait</span></label>
+                <label class="seg-opt"><input type="radio" name="print-orient" value="landscape" /><span data-i18n="printLandscape">Landscape</span></label>
+              </div>
+            </div>
+          </div>
+          <h3 class="field-label" id="print-scale-label" data-i18n="printScale">Scale</h3>
+          <div class="seg full" role="radiogroup" aria-labelledby="print-scale-label">
+            <label class="seg-opt"><input type="radio" name="print-scale" value="fit" checked /><span data-i18n="printFitToPage">Fit to page</span></label>
+            <label class="seg-opt"><input type="radio" name="print-scale" value="actual" /><span data-i18n="printActualSize">Actual size</span></label>
+          </div>
+        </div>
+        <footer class="sheet-foot">
+          <button type="button" id="print-cancel-btn" class="btn" data-i18n="printCancelBtn">Cancel</button>
+          <button type="button" id="print-confirm-btn" class="btn brand"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M13 4H12V2C12 1.46957 11.7893 0.960859 11.4142 0.585786C11.0391 0.210714 10.5304 0 10 0L6 0C5.46957 0 4.96086 0.210714 4.58579 0.585786C4.21071 0.960859 4 1.46957 4 2V4H3C2.46957 4 1.96086 4.21071 1.58579 4.58579C1.21071 4.96086 1 5.46957 1 6V11C1 11.5304 1.21071 12.0391 1.58579 12.4142C1.96086 12.7893 2.46957 13 3 13H4V14C4 14.5304 4.21071 15.0391 4.58579 15.4142C4.96086 15.7893 5.46957 16 6 16H10C10.5304 16 11.0391 15.7893 11.4142 15.4142C11.7893 15.0391 12 14.5304 12 14V13H13C13.5304 13 14.0391 12.7893 14.4142 12.4142C14.7893 12.0391 15 11.5304 15 11V6C15 5.46957 14.7893 4.96086 14.4142 4.58579C14.0391 4.21071 13.5304 4 13 4ZM10.75 14.15L10.15 14.75H5.85L5.25 14.15V10H10.75V14.15ZM10.75 4H5.25V1.85L5.85 1.25H10.15L10.75 1.85V4ZM13 7.6L12.6 8H11.4L11 7.6V6.4L11.4 6H12.6L13 6.4V7.6Z" fill="currentColor"/></svg><span data-i18n="printConfirmBtn">Print</span></button>
+        </footer>
+      </aside>
+
+      <aside id="slideshow-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="slideshow-title-span">
+        <form id="slideshow-form" class="sheet-form">
+          <header class="sheet-head">
+            <h2 id="slideshow-title-span" data-i18n="railPresent">Present</h2>
+            <button type="button" id="slideshow-close-btn" class="ib sheet-close" title="Cancel" aria-label="Cancel" data-i18n-title="slideshowClose" data-i18n-aria="slideshowClose"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </header>
+          <div class="sheet-body">
+            <div class="row2">
+              <fieldset class="group">
+                <legend class="field-label" data-i18n="slideshowStartFrom">Start from</legend>
+                <label class="radio">
+                  <input type="radio" name="slideshow-start" value="first" checked />
+                  <span data-i18n="slideshowFromFirst">First page</span>
+                </label>
+                <label class="radio">
+                  <input type="radio" name="slideshow-start" value="current" />
+                  <span id="slideshow-from-current">Current page</span>
+                </label>
+              </fieldset>
+              <fieldset class="group">
+                <legend class="field-label" data-i18n="slideshowBackground">Background</legend>
+                <div class="seg full">
+                  <label class="seg-opt"><input type="radio" name="slideshow-bg" value="black" checked /><span data-i18n="slideshowBgBlack">Black</span></label>
+                  <label class="seg-opt"><input type="radio" name="slideshow-bg" value="white" /><span data-i18n="slideshowBgWhite">White</span></label>
+                </div>
+              </fieldset>
+            </div>
+            <fieldset class="group">
+              <legend class="field-label" data-i18n="slideshowAdvance">Next page</legend>
+              <label class="radio">
+                <input type="radio" name="slideshow-mode" value="manual" checked />
+                <span data-i18n="slideshowManual">Manually (arrows, space, click)</span>
+              </label>
+              <label class="radio">
+                <input type="radio" name="slideshow-mode" value="timed" />
+                <span data-i18n="slideshowTimedPrefix">Automatically every</span>
+                <input type="number" id="slideshow-interval" class="field-input num-input" value="5" min="1" max="3600" step="1" aria-labelledby="slideshow-interval-suffix" />
+                <span id="slideshow-interval-suffix" data-i18n="slideshowTimedSuffix">seconds</span>
+              </label>
+              <label class="check slideshow-loop">
+                <input type="checkbox" id="slideshow-loop" />
+                <span data-i18n="slideshowLoop">Start again after the last page</span>
+              </label>
+            </fieldset>
+            <p class="note"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="1" y="3.5" width="14" height="9" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M3.5 6.2h1M6 6.2h1M8.5 6.2h1M11 6.2h1.5M3.5 8.4h1.5M6.5 8.4h1M9 8.4h1M11.5 8.4h1M5 10.6h6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg><span data-i18n="slideshowKeysHint">During the slideshow: arrows, Page Up/Down, space or click to move, Home/End for first/last page, P to pause, Esc to leave.</span></p>
+          </div>
+          <footer class="sheet-foot">
+            <button type="button" id="slideshow-cancel-btn" class="btn" data-i18n="slideshowCancelBtn">Cancel</button>
+            <button type="submit" id="slideshow-start-btn" class="btn brand"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8 4.5 2.8Z" fill="currentColor"/></svg><span data-i18n="slideshowStartBtn">Start</span></button>
+          </footer>
+        </form>
+      </aside>
     <div id="welcome-screen">
       <div class="welcome-inner">
         <div class="welcome-logo" aria-hidden="true">
@@ -135,150 +359,6 @@
     </div>
     </main>
   </div>
-  <!-- Signature modal (hidden by default) -->
-  <div id="signature-modal" class="modal-backdrop hidden">
-    <div class="modal-box">
-      <div class="modal-header">
-        <span data-i18n="sigTitle">Signature</span>
-        <button id="sig-close-btn" class="icon-btn" title="Cancel" data-i18n-title="sigCancel">✕</button>
-      </div>
-      <div id="sig-saved-section" class="sig-saved-section hidden">
-        <div class="sig-saved-header">
-          <span data-i18n="sigSaved">Saved Signatures</span>
-        </div>
-        <div id="sig-saved-list" class="sig-saved-list"></div>
-      </div>
-      <canvas id="signature-canvas" width="480" height="200"></canvas>
-      <div class="modal-footer">
-        <button id="sig-image-btn" class="btn" data-i18n="sigInsertImage">Insert Image…</button>
-        <button id="sig-clear-btn" class="btn" data-i18n="sigClear">Clear</button>
-        <button id="sig-place-btn" class="btn btn-primary" data-i18n="sigPlace">Place</button>
-      </div>
-    </div>
-  </div>
-  <!-- Compress modal -->
-  <div id="compress-modal" class="modal-backdrop hidden">
-    <div class="modal-box compress-box">
-      <div class="modal-header">
-        <span id="compress-title-span" data-i18n="compressTitle">Compress PDF</span>
-        <button id="compress-close-btn" class="icon-btn" title="Cancel" data-i18n-title="compressClose">✕</button>
-      </div>
-      <div class="compress-options">
-        <label class="compress-option">
-          <input type="radio" name="compress-level" value="screen" />
-          <div class="compress-option-body">
-            <span id="compress-screen-label" class="compress-option-name" data-i18n="compressScreen">Screen</span>
-            <span class="compress-option-desc" data-i18n="compressScreenDesc">Smallest file, lower quality</span>
-          </div>
-        </label>
-        <label class="compress-option">
-          <input type="radio" name="compress-level" value="ebook" checked />
-          <div class="compress-option-body">
-            <span id="compress-ebook-label" class="compress-option-name" data-i18n="compressEbook">Ebook</span>
-            <span class="compress-option-desc" data-i18n="compressEbookDesc">Balanced size and quality</span>
-          </div>
-        </label>
-        <label class="compress-option">
-          <input type="radio" name="compress-level" value="print" />
-          <div class="compress-option-body">
-            <span id="compress-print-label" class="compress-option-name" data-i18n="compressPrint">Print</span>
-            <span class="compress-option-desc" data-i18n="compressPrintDesc">Good quality, moderate reduction</span>
-          </div>
-        </label>
-      </div>
-      <div class="modal-footer">
-        <button id="compress-apply-btn" class="btn btn-primary" data-i18n="compressApply">Compress &amp; Save As…</button>
-      </div>
-    </div>
-  </div>
-  <!-- Split modal -->
-  <div id="split-modal" class="modal-backdrop hidden">
-    <div class="modal-box split-box">
-      <div class="modal-header">
-        <span id="split-title-span" data-i18n="splitTitle">Split PDF</span>
-        <button id="split-close-btn" class="icon-btn" title="Cancel" data-i18n-title="splitClose">✕</button>
-      </div>
-      <div class="split-options">
-        <label class="split-mode-option">
-          <input type="radio" name="split-mode" value="each" />
-          <span data-i18n="splitEachPage">Every page into its own file</span>
-        </label>
-        <label class="split-mode-option">
-          <input type="radio" name="split-mode" value="every" checked />
-          <span data-i18n="splitEveryNPrefix">Every</span>
-          <input type="number" id="split-every-n" class="split-every-input" value="1" min="1" />
-          <span data-i18n="splitEveryNSuffix">page(s) per file</span>
-        </label>
-        <label class="split-mode-option">
-          <input type="radio" name="split-mode" value="custom" />
-          <span data-i18n="splitCustomRanges">Custom ranges</span>
-          <input type="text" id="split-custom-input" class="split-custom-input" placeholder="1-3, 5, 7-9" disabled />
-        </label>
-        <div id="split-summary" class="split-summary"></div>
-      </div>
-      <div class="modal-footer">
-        <button id="split-cancel-btn" class="btn" data-i18n="splitCancelBtn">Cancel</button>
-        <button id="split-apply-btn" class="btn btn-primary" data-i18n="splitApplyBtn">Choose Folder &amp; Split…</button>
-      </div>
-    </div>
-  </div>
-  <!-- Slideshow start dialog -->
-  <div id="slideshow-modal" class="modal-backdrop hidden">
-    <form id="slideshow-form" class="modal-box slideshow-box" role="dialog" aria-modal="true" aria-labelledby="slideshow-title-span">
-      <div class="modal-header">
-        <span id="slideshow-title-span" data-i18n="slideshowTitle">Slideshow</span>
-        <button type="button" id="slideshow-close-btn" class="icon-btn" title="Cancel" data-i18n-title="slideshowClose">✕</button>
-      </div>
-      <fieldset class="slideshow-group">
-        <legend data-i18n="slideshowStartFrom">Start from</legend>
-        <label class="split-mode-option">
-          <input type="radio" name="slideshow-start" value="first" checked />
-          <span data-i18n="slideshowFromFirst">First page</span>
-        </label>
-        <label class="split-mode-option">
-          <input type="radio" name="slideshow-start" value="current" />
-          <span id="slideshow-from-current">Current page</span>
-        </label>
-      </fieldset>
-      <fieldset class="slideshow-group">
-        <legend data-i18n="slideshowBackground">Background</legend>
-        <div class="slideshow-row">
-          <label class="split-mode-option">
-            <input type="radio" name="slideshow-bg" value="black" checked />
-            <span class="slideshow-swatch slideshow-swatch-black" aria-hidden="true"></span>
-            <span data-i18n="slideshowBgBlack">Black</span>
-          </label>
-          <label class="split-mode-option">
-            <input type="radio" name="slideshow-bg" value="white" />
-            <span class="slideshow-swatch slideshow-swatch-white" aria-hidden="true"></span>
-            <span data-i18n="slideshowBgWhite">White</span>
-          </label>
-        </div>
-      </fieldset>
-      <fieldset class="slideshow-group">
-        <legend data-i18n="slideshowAdvance">Next page</legend>
-        <label class="split-mode-option">
-          <input type="radio" name="slideshow-mode" value="manual" checked />
-          <span data-i18n="slideshowManual">Manually (arrows, space, click)</span>
-        </label>
-        <label class="split-mode-option">
-          <input type="radio" name="slideshow-mode" value="timed" />
-          <span data-i18n="slideshowTimedPrefix">Automatically every</span>
-          <input type="number" id="slideshow-interval" class="split-every-input" value="5" min="1" max="3600" step="1" />
-          <span data-i18n="slideshowTimedSuffix">seconds</span>
-        </label>
-        <label class="slideshow-loop">
-          <input type="checkbox" id="slideshow-loop" />
-          <span data-i18n="slideshowLoop">Start again after the last page</span>
-        </label>
-      </fieldset>
-      <p class="slideshow-hint" data-i18n="slideshowKeysHint">During the slideshow: arrows, Page Up/Down, space or click to move, Home/End for first/last page, P to pause, Esc to leave.</p>
-      <div class="modal-footer">
-        <button type="button" id="slideshow-cancel-btn" class="btn" data-i18n="slideshowCancelBtn">Cancel</button>
-        <button type="submit" id="slideshow-start-btn" class="btn btn-primary" data-i18n="slideshowStartBtn">Start</button>
-      </div>
-    </form>
-  </div>
   <!-- Slideshow (fullscreen) -->
   <div id="slideshow" class="slideshow hidden" aria-hidden="true">
     <div class="slideshow-stage">
@@ -294,80 +374,6 @@
       <button type="button" class="slideshow-btn" data-action="toggle-pause"></button>
       <span class="slideshow-bar-sep" aria-hidden="true"></span>
       <button type="button" class="slideshow-btn" data-action="exit"></button>
-    </div>
-  </div>
-  <!-- Merge modal -->
-  <div id="merge-modal" class="modal-backdrop hidden">
-    <div class="modal-box merge-box" role="dialog" aria-modal="true" aria-labelledby="merge-title-span">
-      <div class="modal-header">
-        <span id="merge-title-span" data-i18n="mergeTitle">Merge PDFs</span>
-        <button id="merge-close-btn" class="icon-btn" title="Cancel" data-i18n-title="mergeClose">✕</button>
-      </div>
-      <p class="merge-hint" data-i18n="mergeHint">Files are combined from top to bottom. Drag them or use the arrows to change the order.</p>
-      <p id="merge-note" class="merge-note hidden"></p>
-      <ol id="merge-list" class="merge-list hidden"></ol>
-      <div id="merge-empty" class="merge-empty" data-i18n="mergeEmpty">No files yet. Add PDF files, or drop them on this window.</div>
-      <div id="merge-summary" class="merge-summary" aria-live="polite"></div>
-      <div class="modal-footer">
-        <button id="merge-add-btn" class="btn" data-i18n="mergeAddBtn">Add Files…</button>
-        <span class="merge-footer-spacer"></span>
-        <button id="merge-cancel-btn" class="btn" data-i18n="mergeCancelBtn">Cancel</button>
-        <button id="merge-apply-btn" class="btn btn-primary" data-i18n="mergeApplyBtn" disabled>Merge &amp; Save As…</button>
-      </div>
-    </div>
-  </div>
-  <!-- Print modal -->
-  <div id="print-modal" class="modal-backdrop hidden">
-    <div class="modal-box print-box">
-      <div class="modal-header">
-        <span id="print-title-span" data-i18n="printTitle">Print</span>
-        <button id="print-close-btn" class="icon-btn" title="Cancel" data-i18n-title="printCancel">&#10005;</button>
-      </div>
-      <div class="print-options">
-        <div class="print-row">
-          <label class="print-label" id="print-printer-label" data-i18n="printPrinter">Printer</label>
-          <select id="print-printer-select" class="settings-select"></select>
-        </div>
-        <div id="print-no-printers" class="print-no-printers hidden" data-i18n="printNoPrinters">No printers found</div>
-        <div class="print-section-title" data-i18n="printPages">Pages</div>
-        <div class="print-range-options">
-          <label class="print-range-option">
-            <input type="radio" name="print-range" value="all" checked />
-            <span data-i18n="printAll">All</span>
-          </label>
-          <label class="print-range-option">
-            <input type="radio" name="print-range" value="current" />
-            <span data-i18n="printCurrentPage">Current page</span>
-          </label>
-          <label class="print-range-option">
-            <input type="radio" name="print-range" value="custom" />
-            <span data-i18n="printCustomRange">Custom</span>
-            <input type="text" id="print-range-input" class="print-range-input" placeholder="1-3, 5, 7-9" disabled />
-          </label>
-        </div>
-        <div class="print-row">
-          <label class="print-label" id="print-copies-label" data-i18n="printCopies">Copies</label>
-          <input type="number" id="print-copies" class="print-copies-input" value="1" min="1" max="99" />
-        </div>
-        <div class="print-row">
-          <label class="print-label" id="print-orient-label" data-i18n="printOrientation">Orientation</label>
-          <div class="print-orient-group">
-            <label><input type="radio" name="print-orient" value="portrait" checked /> <span data-i18n="printPortrait">Portrait</span></label>
-            <label><input type="radio" name="print-orient" value="landscape" /> <span data-i18n="printLandscape">Landscape</span></label>
-          </div>
-        </div>
-        <div class="print-row">
-          <label class="print-label" id="print-scale-label" data-i18n="printScale">Scale</label>
-          <div class="print-scale-group">
-            <label><input type="radio" name="print-scale" value="fit" checked /> <span data-i18n="printFitToPage">Fit to page</span></label>
-            <label><input type="radio" name="print-scale" value="actual" /> <span data-i18n="printActualSize">Actual size</span></label>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button id="print-cancel-btn" class="btn" data-i18n="printCancelBtn">Cancel</button>
-        <button id="print-confirm-btn" class="btn btn-primary" data-i18n="printConfirmBtn">Print</button>
-      </div>
     </div>
   </div>
   <!-- Context menu -->

@@ -1,6 +1,8 @@
 import type { Translations } from "./i18n";
 import { listPrinters } from "./tauri-bridge";
 import { errorText } from "./print-errors";
+import { fill } from "./i18n";
+import { Sheet } from "./sheet";
 
 export interface PrintSettings {
   printerName: string;
@@ -14,6 +16,8 @@ type PrintHandler = (settings: PrintSettings) => void;
 
 export class PrintModal {
   private backdrop: HTMLElement;
+  private sheet: Sheet;
+  private t: Translations | null = null;
   private printerSelect: HTMLSelectElement;
   private rangeCustomInput: HTMLInputElement;
   private copiesInput: HTMLInputElement;
@@ -30,6 +34,7 @@ export class PrintModal {
 
   constructor() {
     this.backdrop      = document.getElementById("print-modal")!;
+    this.sheet         = new Sheet(this.backdrop);
     this.printerSelect = document.getElementById("print-printer-select") as HTMLSelectElement;
     this.rangeCustomInput = document.getElementById("print-range-input") as HTMLInputElement;
     this.copiesInput   = document.getElementById("print-copies") as HTMLInputElement;
@@ -41,7 +46,20 @@ export class PrintModal {
   applyTranslations(t: Translations): void {
     this._i18nText.forEach((key, el)  => { el.textContent = t[key] ?? null; });
     this._i18nTitle.forEach((key, el) => { el.title = t[key] ?? ""; });
+    this.t = t;
+    this.refreshRangeLabels();
   }
+
+  /** "All 6" and "Current (2)": the segments say which pages they mean. */
+  private refreshRangeLabels(): void {
+    const t = this.t;
+    const all = document.getElementById("print-all-label");
+    const cur = document.getElementById("print-current-label");
+    if (all) all.textContent = fill(t?.printAllN ?? "All {n}", { n: this._pageCount });
+    if (cur) cur.textContent = fill(t?.printCurrentN ?? "Current ({n})", { n: this._currentPage });
+  }
+
+  isOpen(): boolean { return this.sheet.isOpen(); }
 
   onConfirm(cb: PrintHandler): void {
     this.confirmHandlers.push(cb);
@@ -50,6 +68,7 @@ export class PrintModal {
   async open(pageCount: number, currentPage: number, dims: { w: number; h: number }): Promise<void> {
     this._pageCount = pageCount;
     this._currentPage = currentPage;
+    this.refreshRangeLabels();
 
     // Reset state
     this.copiesInput.value = "1";
@@ -68,11 +87,11 @@ export class PrintModal {
       this.printerSelect.innerHTML = "";
       if (printers.length === 0) {
         this.noPrintersMsg.classList.remove("hidden");
-        this.printerSelect.style.display = "none";
+        (this.printerSelect.parentElement as HTMLElement).style.display = "none";
         this.printBtn.disabled = true;
       } else {
         this.noPrintersMsg.classList.add("hidden");
-        this.printerSelect.style.display = "";
+        (this.printerSelect.parentElement as HTMLElement).style.display = "";
         this.printBtn.disabled = false;
         for (const name of printers) {
           const opt = document.createElement("option");
@@ -90,15 +109,15 @@ export class PrintModal {
         this.noPrintersMsg.textContent = why;
       }
       this.noPrintersMsg.classList.remove("hidden");
-      this.printerSelect.style.display = "none";
+      (this.printerSelect.parentElement as HTMLElement).style.display = "none";
       this.printBtn.disabled = true;
     }
 
-    this.backdrop.classList.remove("hidden");
+    this.sheet.open(this.printBtn.disabled ? null : this.printerSelect);
   }
 
   close(): void {
-    this.backdrop.classList.add("hidden");
+    this.sheet.close();
     // Put back the translated "no printers" text replaced by an error message
     if (this.savedNoPrintersText !== null) {
       this.noPrintersMsg.textContent = this.savedNoPrintersText;
@@ -145,10 +164,6 @@ export class PrintModal {
     document.getElementById("print-cancel-btn")!
       .addEventListener("click", () => this.close());
 
-    // Close on backdrop click
-    this.backdrop.addEventListener("click", (e) => {
-      if (e.target === this.backdrop) this.close();
-    });
 
     // Enable/disable custom range input based on radio selection
     const rangeRadios = this.backdrop.querySelectorAll<HTMLInputElement>("input[name='print-range']");
@@ -190,7 +205,6 @@ export class PrintModal {
     reg("print-copies-label",  "printCopies");
     reg("print-orient-label",  "printOrientation");
     reg("print-scale-label",   "printScale");
-    reg("print-cancel-btn",    "printCancelBtn");
-    reg("print-confirm-btn",   "printConfirmBtn");
+
   }
 }

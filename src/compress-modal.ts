@@ -1,4 +1,5 @@
 import type { Translations } from "./i18n";
+import { Sheet } from "./sheet";
 
 export type CompressLevel = "screen" | "ebook" | "print";
 
@@ -6,6 +7,7 @@ type ConfirmHandler = (level: CompressLevel) => void;
 
 export class CompressModal {
   private backdrop: HTMLElement;
+  private sheet: Sheet;
   private confirmHandlers: ConfirmHandler[] = [];
   private selectedLevel: CompressLevel = "ebook";
 
@@ -14,6 +16,7 @@ export class CompressModal {
 
   constructor() {
     this.backdrop = document.getElementById("compress-modal")!;
+    this.sheet = new Sheet(this.backdrop);
     this.bind();
   }
 
@@ -26,18 +29,20 @@ export class CompressModal {
     this.confirmHandlers.push(cb);
   }
 
-  open(): void  { this.backdrop.classList.remove("hidden"); }
-  close(): void { this.backdrop.classList.add("hidden"); }
+  open(): void {
+    const checked = this.backdrop.querySelector<HTMLInputElement>("input[name='compress-level']:checked");
+    this.sheet.open(checked);
+  }
+  close(): void { this.sheet.close(); }
+  isOpen(): boolean { return this.sheet.isOpen(); }
 
   private bind(): void {
     // Close button
     document.getElementById("compress-close-btn")!
       .addEventListener("click", () => this.close());
 
-    // Close on backdrop click
-    this.backdrop.addEventListener("click", (e) => {
-      if (e.target === this.backdrop) this.close();
-    });
+    document.getElementById("compress-cancel-btn")!
+      .addEventListener("click", () => this.close());
 
     // Level radio buttons
     const radios = this.backdrop.querySelectorAll<HTMLInputElement>(
@@ -69,6 +74,5 @@ export class CompressModal {
     reg("compress-screen-label", "compressScreen");
     reg("compress-ebook-label",  "compressEbook");
     reg("compress-print-label",  "compressPrint");
-    reg("compress-apply-btn",   "compressApply");
   }
 }

@@ -2627,7 +2627,7 @@ export function getTranslations(lang: string): Translations {
  * plural rules, and fills {n} (and any other {key} given in `vars`).
  */
 export function plural(
-  t: Translations,
+  t: Partial<Translations>,
   one: keyof Translations,
   other: keyof Translations,
   n: number,
@@ -2635,7 +2635,8 @@ export function plural(
 ): string {
   let rule = "other";
   try { rule = new Intl.PluralRules(t.lang ?? "en").select(n); } catch { /* unknown locale */ }
-  const tmpl = String((rule === "one" ? t[one] : t[other]) ?? t[other] ?? "");
+  const pick = (k: keyof Translations) => t[k] ?? EN[k];
+  const tmpl = String((rule === "one" ? pick(one) : pick(other)) ?? pick(other) ?? "");
   return fill(tmpl, { n, ...vars });
 }
 
@@ -2657,6 +2658,11 @@ export function applyTranslationsToDOM(t: Translations): void {
     const key = el.dataset["i18nTitle"] as keyof Translations;
     const val = key in t ? t[key] : undefined;
     if (val != null) el.title = val;
+  });
+  document.querySelectorAll<HTMLInputElement>("[data-i18n-placeholder]").forEach(el => {
+    const key = el.dataset["i18nPlaceholder"] as keyof Translations;
+    const val = key in t ? t[key] : undefined;
+    if (typeof val === "string") el.placeholder = val;
   });
   document.querySelectorAll<HTMLElement>("[data-i18n-aria]").forEach(el => {
     const key = el.dataset["i18nAria"] as keyof Translations;

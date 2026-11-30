@@ -2,6 +2,9 @@ import { PdfViewer, PdfPageView } from "./pdf-viewer";
 import { Toolbar } from "./toolbar";
 import { TitleBar } from "./titlebar";
 import { ToolRail, type RailTool } from "./rail";
+import { splitPath } from "./titlebar";
+import { renderPageThumbnail } from "./thumbnails";
+import { Sheet } from "./sheet";
 import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from "./shortcuts";
 import { CompressModal } from "./compress-modal";
 import { PrintModal } from "./print-modal";
@@ -228,6 +231,7 @@ document.getElementById("viewer-scroll")!.addEventListener("focused-page-changed
   mergeModal.applyTranslations(t);
   slideshowModal.applyTranslations(t);
   slideshow.applyTranslations(t);
+  sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
 }
 settingsModal.onChange(s => {
@@ -243,6 +247,7 @@ settingsModal.onChange(s => {
   mergeModal.applyTranslations(t);
   slideshowModal.applyTranslations(t);
   slideshow.applyTranslations(t);
+  sigModal.applyTranslations(t);
   applyTranslationsToDOM(t);
 });
 
@@ -573,7 +578,7 @@ function openMergeModal(): void {
     ? (t.mergeUnsavedNote ?? "Unsaved changes to {name} are not included. Save them first to merge them.")
         .replace("{name}", fileNameOf(filePath))
     : null;
-  mergeModal.open(filePath ? [filePath] : [], note);
+  mergeModal.open(filePath ? [filePath] : [], note, filePath);
 }
 
 mergeModal.setConfirmHandler(async (paths) => {
@@ -697,9 +702,7 @@ toolbar.on(async (e) => {
       break;
 
     case "split":
-      if (viewer.isLoaded() && filePath) {
-        splitModal.open(viewer.pageCount);
-      }
+      openSplit();
       break;
 
     case "merge":
@@ -886,15 +889,39 @@ function openPrint(): void {
   if (viewer.isLoaded()) printModal.open(viewer.pageCount, viewer.currentPage, { w: viewer.pageWidthPt, h: viewer.pageHeightPt });
 }
 
+function openSplit(): void {
+  const doc = viewer.document;
+  if (!viewer.isLoaded() || !filePath || !doc) return;
+  const stem = splitPath(filePath)[0].replace(/\.pdf$/i, "");
+  splitModal.open(viewer.pageCount, stem, page => renderPageThumbnail(doc, page, 30));
+}
+
+// The rail shows which tool's sheet is open, then goes back to Read or Annotate.
+const SHEET_TOOLS: Record<string, RailTool> = {
+  "signature-modal": "sign",
+  "merge-modal": "merge",
+  "split-modal": "split",
+  "compress-modal": "compress",
+  "print-modal": "print",
+  "slideshow-modal": "present",
+};
+document.addEventListener("sheet-change", (e: Event) => {
+  const { id, open } = (e as CustomEvent<{ id: string; open: boolean }>).detail;
+  const tool = SHEET_TOOLS[id];
+  if (!tool) return;
+  if (open) rail.setActive(tool);
+  else if (rail.current === tool) rail.setActive(toolbar.annotationMode ? "annotate" : "read");
+});
+
 rail.onSelect((tool: RailTool) => {
   switch (tool) {
-    case "read": setAnnotationMode(false); break;
-    case "annotate": setAnnotationMode(!toolbar.annotationMode); break;
+    case "read": Sheet.closeCurrent(); setAnnotationMode(false); break;
+    case "annotate": Sheet.closeCurrent(); setAnnotationMode(!toolbar.annotationMode); break;
     case "sign": sigModal.open(); break;
     case "pages":
       if (viewer.isLoaded() && viewer.document) pageManagerModal.open(viewer.document, viewer.pageCount);
       break;
-    case "split": if (viewer.isLoaded() && filePath) splitModal.open(viewer.pageCount); break;
+    case "split": openSplit(); break;
     case "merge": openMergeModal(); break;
     case "compress": if (filePath) compressModal.open(); break;
     case "print": openPrint(); break;
@@ -1039,7 +1066,14 @@ document.getElementById("viewer-scroll")!.addEventListener("wheel", async (e: Wh
           if (pdfs.length < event.payload.paths.length) showToast("Only PDF files can be merged.", true);
           return;
         }
-        const pdfPath = event.payload.paths.find((p: string) => p.toLowerCase().endsWith(".pdf"));
+        const pdfs = event.payload.paths.filter((p: string) => p.toLowerCase().endsWith(".pdf"));
+        if (pdfs.length >= 2) {
+          // Several PDFs: merge them (the open document is not replaced).
+          mergeModal.open(pdfs);
+          if (pdfs.length < event.payload.paths.length) showToast("Only PDF files can be merged.", true);
+          return;
+        }
+        const pdfPath = pdfs[0];
         if (pdfPath) {
           if (await confirmUnsaved()) void loadPdf(pdfPath);
         } else if (event.payload.paths.length > 0) {
