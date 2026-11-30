@@ -197,8 +197,8 @@ npx tsc --noEmit
 After changing the signature pad, also run its end-to-end check. It draws loops, corners and fast strokes on the real pad in Chromium, then measures the ink against the input path on the pad, in the placed image and in a PDF stamped by the Rust writer:
 
 ```bash
-# CHROMIUM: path to a Chromium binary (e.g. one installed by `npx playwright install chromium`)
-CHROMIUM=/path/to/chrome npm run e2e:signature
+npx playwright-core install chromium   # once, or point CHROMIUM at a Chromium binary
+npm run e2e:signature
 ```
 
 ### Branching & commit conventions
