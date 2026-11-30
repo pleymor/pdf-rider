@@ -24,6 +24,11 @@ export async function renderPageThumbnail(doc: PDFDocumentProxy, pageNum: number
 
 const fileThumbs = new Map<string, Promise<string | null>>();
 
+/** Forgets the thumbnails (a new Merge list starts, files may have changed). */
+export function clearFileThumbnails(): void {
+  fileThumbs.clear();
+}
+
 /** First page of the PDF at `path`, or null if it can't be read (e.g. password). */
 export function fileThumbnail(path: string, width = 38): Promise<string | null> {
   let p = fileThumbs.get(path);
@@ -31,7 +36,8 @@ export function fileThumbnail(path: string, width = 38): Promise<string | null> 
     p = (async () => {
       let doc: PDFDocumentProxy | null = null;
       try {
-        doc = await pdfjs.getDocument({ url: convertFileSrc(path) }).promise;
+        // Bypass the WebView cache: the file may have been saved since.
+        doc = await pdfjs.getDocument({ url: `${convertFileSrc(path)}?t=${Date.now()}` }).promise;
         return await renderPageThumbnail(doc, 1, width);
       } catch {
         return null;

@@ -54,6 +54,17 @@ describe("Settings page", () => {
     expect($("#app").classList.contains("page-open")).toBe(false);
     expect(document.activeElement).toBe(opener);
   });
+
+  it("can close without taking focus back, when something else takes it", () => {
+    const opener = document.createElement("button");
+    const other = document.createElement("button");
+    document.body.append(opener, other);
+    opener.focus();
+    settings.open();
+    other.focus();
+    settings.close(false);
+    expect(document.activeElement).toBe(other);
+  });
 });
 
 describe("Manage pages", () => {
@@ -107,6 +118,13 @@ describe("Manage pages", () => {
     click(0);
     click(2, { shiftKey: true });
     expect(bar("Delete").disabled).toBe(true);
+  });
+
+  it("says whether there are pending changes", () => {
+    expect(pm.hasChanges()).toBe(false);
+    click(0);
+    bar("Rotate").click();
+    expect(pm.hasChanges()).toBe(true);
   });
 
   it("applies the operations, or discards them", () => {

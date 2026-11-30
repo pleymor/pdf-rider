@@ -442,6 +442,9 @@ async function promptPassword(fp: string): Promise<void> {
     history.clear();
     setDirty(false);
     setWelcomeVisible(false);
+    // Sheets and Manage pages were set up for the previous document.
+    Sheet.closeCurrent();
+    pageManagerModal.close();
     showDocumentChrome(true);
     toolbar.updatePageInfo(1, viewer.pageCount);
     toolbar.updateZoom(viewer.scale);
@@ -484,6 +487,9 @@ async function loadPdf(path: string): Promise<void> {
     history.clear();
     setDirty(false);
     setWelcomeVisible(false);
+    // Sheets and Manage pages were set up for the previous document.
+    Sheet.closeCurrent();
+    pageManagerModal.close();
     showDocumentChrome(true);
     toolbar.updatePageInfo(1, viewer.pageCount);
     toolbar.updateZoom(viewer.scale);
@@ -840,7 +846,7 @@ toolbar.on(async (e) => {
       break;
 
     case "settings":
-      openSettings();
+      void openSettings();
       break;
 
     case "annotate-done":
@@ -914,11 +920,13 @@ document.addEventListener("keydown", async (e) => {
 
 // ── Tool rail ─────────────────────────────────────────────────────────────────
 
-/** Back to the document: closes any sheet, Settings and Manage pages. */
-function leavePages(): void {
+/** Back to the document: closes any sheet, Settings and Manage pages (asking before dropping page changes). */
+async function leavePages(): Promise<boolean> {
+  if (!(await confirmDiscardPages())) return false;
   Sheet.closeCurrent();
-  settingsModal.close();
+  settingsModal.close(false);
   pageManagerModal.close();
+  return true;
 }
 
 function setAnnotationMode(on: boolean): void {
@@ -947,7 +955,17 @@ const SHEET_TOOLS: Record<string, RailTool> = {
   "slideshow-modal": "present",
 };
 function restoreRail(): void {
-  rail.setActive(toolbar.annotationMode ? "annotate" : "read");
+  rail.setActive(pageManagerModal.isOpen() ? "pages" : toolbar.annotationMode ? "annotate" : "read");
+}
+
+/** Manage pages has rotations or deletions not applied yet: ask before dropping them. */
+async function confirmDiscardPages(): Promise<boolean> {
+  if (!pageManagerModal.isOpen() || !pageManagerModal.hasChanges()) return true;
+  try {
+    return await ask("Discard the changes to the pages?", { title: "Manage pages", kind: "warning" });
+  } catch {
+    return window.confirm("Discard the changes to the pages?"); // browser preview
+  }
 }
 
 document.addEventListener("sheet-change", (e: Event) => {
@@ -955,9 +973,9 @@ document.addEventListener("sheet-change", (e: Event) => {
   const tool = SHEET_TOOLS[id];
   if (!tool) return;
   if (open) {
-    // A sheet sits beside the document: leave Settings or Manage pages first.
-    settingsModal.close();
-    pageManagerModal.close();
+    // A sheet sits beside the document, or beside Manage pages (whose pending
+    // changes stay); Settings gives way. Focus is already in the sheet.
+    settingsModal.close(false);
     rail.setActive(tool);
   } else if (rail.current === tool) {
     restoreRail();
@@ -967,13 +985,15 @@ document.addEventListener("sheet-change", (e: Event) => {
 // Manage pages and Settings take over the work area; the rail stays.
 function openPages(): void {
   if (!viewer.isLoaded() || !viewer.document) return;
+  if (pageManagerModal.isOpen()) { rail.setActive("pages"); return; } // keep its pending changes
   Sheet.closeCurrent();
-  settingsModal.close();
+  settingsModal.close(false);
   void pageManagerModal.open(viewer.document, viewer.pageCount);
   rail.setActive("pages");
 }
 
-function openSettings(): void {
+async function openSettings(): Promise<void> {
+  if (!(await confirmDiscardPages())) return;
   Sheet.closeCurrent();
   pageManagerModal.close();
   settingsModal.open();
@@ -985,8 +1005,12 @@ settingsModal.onClose(() => { if (rail.current === "settings") restoreRail(); })
 
 rail.onSelect((tool: RailTool) => {
   switch (tool) {
-    case "read": leavePages(); setAnnotationMode(false); break;
-    case "annotate": leavePages(); setAnnotationMode(!toolbar.annotationMode); break;
+    case "read":
+      void leavePages().then(ok => { if (ok) setAnnotationMode(false); else rail.setActive("pages"); });
+      break;
+    case "annotate":
+      void leavePages().then(ok => { if (ok) setAnnotationMode(!toolbar.annotationMode); else rail.setActive("pages"); });
+      break;
     case "sign": sigModal.open(); break;
     case "pages": openPages(); break;
     case "split": openSplit(); break;
@@ -994,7 +1018,7 @@ rail.onSelect((tool: RailTool) => {
     case "compress": if (filePath) compressModal.open(); break;
     case "print": openPrint(); break;
     case "present": openSlideshowModal("first"); break;
-    case "settings": openSettings(); break;
+    case "settings": void openSettings(); break;
   }
 });
 
@@ -1091,6 +1115,7 @@ window.addEventListener("keydown", async (e: KeyboardEvent) => {
     return;
   }
   if (e.key !== "Escape") return;
+  const handled = e.defaultPrevented; // a menu, Manage pages or Settings took it
   if (pendingSignature) {
     pendingSignature = null;
     hideSigPreview();
@@ -1104,6 +1129,9 @@ window.addEventListener("keydown", async (e: KeyboardEvent) => {
     editingShapeAnn = null;
     toolbar.hideTextStyles();
     toolbar.hideShapeStyles();
+  } else if (!handled && Sheet.isAnyOpen()) {
+    // Esc closes the open sheet even when focus is outside it (e.g. on the document).
+    Sheet.closeCurrent(true);
   }
 });
 

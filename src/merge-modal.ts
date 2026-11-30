@@ -1,7 +1,7 @@
 import { plural, type Translations } from "./i18n";
 import { Sheet } from "./sheet";
 import { splitPath } from "./titlebar";
-import { fileThumbnail } from "./thumbnails";
+import { fileThumbnail, clearFileThumbnails } from "./thumbnails";
 import { ICON_C_GRIP, ICON_C_ARROW_UP, ICON_C_ARROW_DOWN, ICON_C_CLOSE } from "./icons";
 import { MergeList, fileNameOf, type MergeItem } from "./merge-list";
 import { checkMergeInput, openPdfsDialog } from "./tauri-bridge";
@@ -42,7 +42,7 @@ export class MergeModal {
 
   constructor() {
     this.backdrop = document.getElementById("merge-modal")!;
-    this.sheet = new Sheet(this.backdrop);
+    this.sheet = new Sheet(this.backdrop, { canClose: () => !this.busy });
     this.listEl = document.getElementById("merge-list") as HTMLOListElement;
     this.emptyEl = document.getElementById("merge-empty")!;
     this.noteEl = document.getElementById("merge-note")!;
@@ -72,6 +72,9 @@ export class MergeModal {
    * is shown above the list (e.g. that unsaved changes are not included).
    */
   open(paths: string[], note: string | null = null, openDocPath: string | null = null): void {
+    // Still merging: show the sheet as it is rather than starting over.
+    if (this.busy) { this.sheet.open(); return; }
+    clearFileThumbnails();
     this.openDocPath = openDocPath;
     this.list.clear();
     this.busy = false;

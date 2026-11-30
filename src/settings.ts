@@ -110,12 +110,13 @@ export class SettingsModal {
     void this.refreshDefaultBtn();
   }
 
-  close(): void {
+  /** `restoreFocus`: false when the caller moves focus somewhere else itself. */
+  close(restoreFocus = true): void {
     if (!this.isOpen()) return;
     this.backdrop.classList.add("hidden");
     document.getElementById("app")?.classList.remove("page-open");
     this.closeHandlers.forEach(h => h());
-    if (this.opener?.isConnected) this.opener.focus();
+    if (restoreFocus && this.opener?.isConnected) this.opener.focus();
     this.opener = null;
   }
 

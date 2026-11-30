@@ -116,6 +116,7 @@ export class Toolbar {
       if (typeof v === "string") { this.presetBtns[i].title = v; this.presetBtns[i].setAttribute("aria-label", v); }
     });
     this.renderSave();
+    if (this.lastPage) this.updatePageInfo(...this.lastPage);
   }
 
   private reg(el: HTMLElement, text?: keyof Translations, title?: keyof Translations): void {
@@ -139,7 +140,10 @@ export class Toolbar {
     this.setPressed(this.fitHeightBtn, mode === "fit-height");
   }
 
+  private lastPage: [number, number] | null = null;
+
   updatePageInfo(current: number, total: number): void {
+    this.lastPage = [current, total];
     if (this.pageInput) { this.pageInput.value = String(current); this.pageInput.max = String(total); }
     if (this.pageTotal) this.pageTotal.textContent = `/ ${total}`;
     if (this.pageNavSection) {

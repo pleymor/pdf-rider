@@ -80,6 +80,11 @@ export class PageManagerModal {
     return !this.backdrop.classList.contains("hidden");
   }
 
+  /** Pages rotated or marked for deletion and not applied yet. */
+  hasChanges(): boolean {
+    return this.pageStates.some(s => s.deleted || s.rotation !== 0);
+  }
+
   applyTranslations(t: Translations): void {
     this._translations = t;
     this._i18nText.forEach((key, el) => {

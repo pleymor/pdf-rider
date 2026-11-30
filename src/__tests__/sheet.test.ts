@@ -93,3 +93,33 @@ describe("Sheet", () => {
     expect(closed).toBe(1);
   });
 });
+
+describe("Sheet that cannot close yet", () => {
+  it("stays open while busy: other sheets and closeCurrent wait", () => {
+    document.body.innerHTML = `<button id="opener">open</button>${markup("a")}${markup("b")}`;
+    let busy = true;
+    const a = new Sheet($("#a"), { canClose: () => !busy });
+    const b = new Sheet($("#b"));
+    a.open();
+    b.open();
+    expect(a.isOpen()).toBe(true);
+    expect(b.isOpen()).toBe(false);
+    Sheet.closeCurrent();
+    expect(a.isOpen()).toBe(true);
+    busy = false;
+    Sheet.closeCurrent();
+    expect(a.isOpen()).toBe(false);
+  });
+
+  it("closes the open sheet from outside it, focus going back to its opener", () => {
+    document.body.innerHTML = `<button id="opener">open</button>${markup("a")}<button id="elsewhere">x</button>`;
+    const a = new Sheet($("#a"));
+    $("#opener").focus();
+    a.open();
+    $("#elsewhere").focus();
+    expect(Sheet.isAnyOpen()).toBe(true);
+    Sheet.closeCurrent(true);
+    expect(a.isOpen()).toBe(false);
+    expect(document.activeElement).toBe($("#opener"));
+  });
+});

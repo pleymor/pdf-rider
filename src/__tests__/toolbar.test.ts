@@ -119,6 +119,13 @@ describe("context bar", () => {
     $$<HTMLButtonElement>("#context-toolbar button").filter(visible)
       .find(b => b.textContent?.trim() === label || b.getAttribute("aria-label") === label)!;
 
+  it("redraws the page flag in the new language", () => {
+    bar.updatePageInfo(2, 6);
+    expect($("#page-flag").textContent).toBe("Page 2 of 6");
+    bar.applyTranslations(getTranslations("fr"));
+    expect($("#page-flag").textContent).toBe(getTranslations("fr").pageFlag!.replace("{n}", "2").replace("{total}", "6"));
+  });
+
   it("offers Save as… and a crimson Save in read mode", () => {
     expect(button("Save As…")).toBeTruthy();
     expect(button("Save").classList.contains("brand")).toBe(true);

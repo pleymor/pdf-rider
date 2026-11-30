@@ -12,14 +12,23 @@ export class Sheet {
   private opener: HTMLElement | null = null;
   private closeHandlers: (() => void)[] = [];
 
-  constructor(readonly el: HTMLElement) {
+  private readonly canClose: () => boolean;
+
+  /** `canClose`: false while the sheet must stay (e.g. Merge is writing its file). */
+  constructor(readonly el: HTMLElement, opts: { canClose?: () => boolean } = {}) {
+    this.canClose = opts.canClose ?? (() => true);
     el.addEventListener("keydown", e => this.onKey(e));
   }
 
   isOpen(): boolean { return !this.el.classList.contains("hidden"); }
 
-  /** Closes whichever sheet is open, if any. */
-  static closeCurrent(): void { Sheet.current?.close(false); }
+  /** Closes whichever sheet is open (unless it can't close yet); `restoreFocus` returns focus to its opener. */
+  static closeCurrent(restoreFocus = false): void {
+    const s = Sheet.current;
+    if (s && s.canClose()) s.close(restoreFocus);
+  }
+
+  static isAnyOpen(): boolean { return Sheet.current?.isOpen() ?? false; }
 
   onClose(cb: () => void): void { this.closeHandlers.push(cb); }
 
@@ -27,6 +36,11 @@ export class Sheet {
   open(focus?: HTMLElement | null): void {
     if (Sheet.current && Sheet.current !== this) {
       const prev = Sheet.current;
+      if (prev.isOpen() && !prev.canClose()) {
+        // The open sheet must stay (busy): keep it in front instead.
+        prev.el.focus?.();
+        return;
+      }
       // The new sheet inherits the original opener, so focus goes back there.
       this.opener = prev.opener;
       prev.close(false);

@@ -800,7 +800,7 @@ kbd {
 
 /* ── Pages that take over the work area (Settings, Manage pages) ─────────── */
 
-#app.page-open .doc-column, #app.page-open .sheet, #app.page-open .welcome { display: none; }
+#app.page-open .doc-column, #app.page-open .welcome { display: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ── Settings ───────────────────────────────────────────────────────────── */
@@ -1016,6 +1016,7 @@ kbd {
 /* ── Side sheet ─────────────────────────────────────────────────────────── */
 
 .sheet {
+  order: 2; /* always on the right, beside the document or Manage pages */
   width: 460px;
   flex-shrink: 0;
   display: flex;
