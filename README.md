@@ -37,6 +37,7 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - **Page navigation** with keyboard shortcuts, page number input, and prev/next buttons
 - **Zoom controls** — fit to width, fit to height, snap levels, or type any percentage
 - **Rotation** — rotate pages 90° clockwise
+- **Slideshow** — *View › Slideshow from Beginning* (F5), *from Current Page* (Shift+F5) or the toolbar button: full screen, one page at a time fitted to the screen, on a black or white background. Move with the arrows, Page Up/Down, space or a click/tap, Home/End for the first/last page, Esc to leave. Or let it advance by itself every N seconds (pause and resume with P or the control bar), optionally starting again after the last page. Your choices are remembered, and annotations and filled form fields show as in the viewer
 - **Drag & drop** to open files
 
 ### Annotate
