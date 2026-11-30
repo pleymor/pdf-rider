@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { Toaster } from "../toast";
+import { Toaster, runOrReport } from "../toast";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -80,5 +80,19 @@ describe("Toaster", () => {
     vi.advanceTimersByTime(2000);
     expect(visible()).toBe(true);
     expect($(".toast-msg").textContent).toBe("b");
+  });
+});
+
+describe("runOrReport", () => {
+  it("reports a failed toast action instead of dropping it", async () => {
+    const reported: string[] = [];
+    await runOrReport(() => Promise.reject("File not found: C:\\x.pdf"), m => reported.push(m));
+    expect(reported).toEqual(["File not found: C:\\x.pdf"]);
+  });
+
+  it("stays quiet when the action works", async () => {
+    const reported: string[] = [];
+    await runOrReport(() => Promise.resolve(), m => reported.push(m));
+    expect(reported).toEqual([]);
   });
 });

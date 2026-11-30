@@ -5,7 +5,7 @@ import { ToolRail, type RailTool } from "./rail";
 import { splitPath } from "./titlebar";
 import { renderPageThumbnail } from "./thumbnails";
 import { Sheet } from "./sheet";
-import { Toaster, type ToastOptions } from "./toast";
+import { Toaster, runOrReport, type ToastOptions } from "./toast";
 import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from "./shortcuts";
 import { CompressModal } from "./compress-modal";
 import { PrintModal } from "./print-modal";
@@ -529,7 +529,7 @@ async function saveFile(forceDialog: boolean): Promise<void> {
     const t = tr();
     showToast(splitPath(target)[0], false, {
       lead: t.toastSaved ?? "Saved.",
-      action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void showInFolder(target).catch(() => {}) },
+      action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void runOrReport(() => showInFolder(target), msg => showToast(msg, true)) },
     });
   } catch (err: unknown) {
     const t = tr();

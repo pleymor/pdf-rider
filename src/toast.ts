@@ -4,6 +4,7 @@
 // clicked. Each toast has an optional action and a close button.
 
 import { ICON_C_SUCCESS, ICON_C_ERROR, ICON_C_CLOSE } from "./icons";
+import { errorText } from "./print-errors";
 
 export interface ToastOptions {
   message: string;
@@ -73,5 +74,14 @@ export class Toaster {
   hide(): void {
     clearTimeout(this.timer);
     this.el.classList.add("hidden");
+  }
+}
+
+/** Runs a toast action and reports its failure (as text) instead of dropping it. */
+export async function runOrReport(task: () => Promise<unknown>, report: (message: string) => void): Promise<void> {
+  try {
+    await task();
+  } catch (err) {
+    report(errorText(err));
   }
 }
