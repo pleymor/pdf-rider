@@ -188,16 +188,19 @@ export async function printPages(
   pagesB64: string[],
   printerName?: string,
   copies?: number,
-  orientation?: string,
   fitMode?: string,
 ): Promise<void> {
   return invoke<void>("print_pages", {
     pagesB64,
     printerName: printerName ?? null,
     copies: copies ?? null,
-    orientation: orientation ?? null,
     fitMode: fitMode ?? null,
   });
+}
+
+/** Paper size and printable area of a printer (the default one when empty), in both orientations. */
+export async function printerPaper(printerName?: string): Promise<import("./print-preview").PrinterPaper> {
+  return invoke("printer_paper", { printerName: printerName ?? null });
 }
 
 /** Opens Windows Settings → Default Apps. */

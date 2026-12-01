@@ -205,6 +205,63 @@ pub fn fit_within(img_w: u32, img_h: u32, max_w: i32, max_h: i32) -> (i32, i32) 
     }
 }
 
+/// Where a page image goes at its real size: `dest_*` in printer units within
+/// the printable area, `src_*` the part of the image drawn there. A page
+/// larger than the printable area is cropped around its centre (as on paper),
+/// never squashed.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Placement {
+    pub dest_x: i32, pub dest_y: i32, pub dest_w: i32, pub dest_h: i32,
+    pub src_x: i32, pub src_y: i32, pub src_w: i32, pub src_h: i32,
+}
+
+/// Real-size placement of an `img_w` × `img_h` image rendered at RENDER_DPI
+/// on a printable area of `page_w` × `page_h` printer units at `dpi_x` × `dpi_y`.
+pub fn actual_size_placement(img_w: u32, img_h: u32, dpi_x: i32, dpi_y: i32, page_w: i32, page_h: i32) -> Placement {
+    let w = (img_w as i64 * dpi_x as i64 / RENDER_DPI) as i32;
+    let h = (img_h as i64 * dpi_y as i64 / RENDER_DPI) as i32;
+    let dest_w = w.min(page_w);
+    let dest_h = h.min(page_h);
+    let src_w = if w > page_w { (dest_w as i64 * RENDER_DPI / dpi_x.max(1) as i64) as i32 } else { img_w as i32 };
+    let src_h = if h > page_h { (dest_h as i64 * RENDER_DPI / dpi_y.max(1) as i64) as i32 } else { img_h as i32 };
+    Placement {
+        dest_x: ((page_w - dest_w) / 2).max(0), dest_y: ((page_h - dest_h) / 2).max(0), dest_w, dest_h,
+        src_x: (img_w as i32 - src_w) / 2, src_y: (img_h as i32 - src_h) / 2, src_w, src_h,
+    }
+}
+
+/// One paper sheet of a printer, in millimetres: its size and the area the
+/// printer can print on (offset from the top-left corner, and size).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaperSheet {
+    pub width_mm: f64,
+    pub height_mm: f64,
+    pub printable: [f64; 4],
+}
+
+/// The printer's paper, in portrait and in landscape.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PrinterPaper {
+    pub portrait: PaperSheet,
+    pub landscape: PaperSheet,
+}
+
+/// Paper size and printable area of `printer_name` (the default printer when
+/// empty), as its driver reports them: what the print preview draws.
+#[tauri::command]
+pub fn printer_paper(printer_name: Option<String>) -> Result<PrinterPaper, PrintError> {
+    #[cfg(target_os = "windows")]
+    {
+        win::printer_paper(printer_name)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = printer_name;
+        Err(PrintError::new(PrintErrorKind::Unsupported, "Printing is only supported on Windows."))
+    }
+}
+
 /// Decodes one base64 page image into top-down BGR rows padded to 4 bytes (a GDI DIB).
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn decode_page(page_b64: &str, page_no: usize) -> Result<(u32, u32, Vec<u8>), PrintError> {
@@ -261,14 +318,12 @@ pub fn print_pages(
     pages_b64: Vec<String>,
     printer_name: Option<String>,
     copies: Option<u32>,
-    orientation: Option<String>,
     fit_mode: Option<String>,
 ) -> Result<(), PrintError> {
     let job = PrintJob {
         pages_b64,
         printer_name,
         copies: copies.unwrap_or(1).max(1),
-        landscape: orientation.as_deref().map(|o| o == "landscape"),
         actual_size: fit_mode.as_deref() == Some("actual"),
         output_file: None,
     };
@@ -288,8 +343,6 @@ pub struct PrintJob {
     pub pages_b64: Vec<String>,
     pub printer_name: Option<String>,
     pub copies: u32,
-    /// `None` keeps the driver's default orientation.
-    pub landscape: Option<bool>,
     pub actual_size: bool,
     /// Spool to this file instead of the printer's port (tests only).
     pub output_file: Option<std::path::PathBuf>,
@@ -422,7 +475,7 @@ pub mod win {
 
     pub fn print(job: &PrintJob) -> Result<(), PrintError> {
         use winapi::um::wingdi::{
-            CreateDCW, EndDoc, EndPage, GetDeviceCaps, StartDocW, StartPage, StretchDIBits,
+            CreateDCW, EndDoc, EndPage, GetDeviceCaps, ResetDCW, StartDocW, StartPage, StretchDIBits,
             BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DOCINFOW, HORZRES, LOGPIXELSX,
             LOGPIXELSY, RGBQUAD, SRCCOPY, VERTRES,
         };
@@ -438,22 +491,29 @@ pub mod win {
         };
         let printer_w = wide(&printer);
 
-        // Start from the driver's own DEVMODE so its private settings are kept;
-        // fall back to the driver defaults if it cannot supply one.
-        let devmode = job.landscape.and_then(|l| printer_devmode(&printer_w, l));
-        let devmode_ptr =
-            devmode.as_ref().map_or(ptr::null(), |b| b.as_ptr() as *const winapi::um::wingdi::DEVMODEW);
+        // Each sheet takes its page's orientation (a landscape page prints on a
+        // landscape sheet): the driver's own DEVMODE, so its private settings
+        // are kept, with the orientation set; the driver defaults if it cannot
+        // supply one.
+        let devmodes = [printer_devmode(&printer_w, false), printer_devmode(&printer_w, true)];
+        let devmode_ptr = |landscape: bool| {
+            devmodes[landscape as usize]
+                .as_ref()
+                .map_or(ptr::null(), |b| b.as_ptr() as *const winapi::um::wingdi::DEVMODEW)
+        };
+        let page_is_landscape = |b64: &String, no: usize| decode_page(b64, no).map(|(w, h, _)| w > h);
+        let mut landscape = page_is_landscape(&job.pages_b64[0], 1)?;
 
-        let hdc = unsafe { CreateDCW(ptr::null(), printer_w.as_ptr(), ptr::null(), devmode_ptr) };
+        let hdc = unsafe { CreateDCW(ptr::null(), printer_w.as_ptr(), ptr::null(), devmode_ptr(landscape)) };
         if hdc.is_null() {
             return Err(fail(Stage::OpenPrinter));
         }
         let mut dc = PrinterDc { hdc, in_job: false };
 
-        let page_w = unsafe { GetDeviceCaps(hdc, HORZRES) };
-        let page_h = unsafe { GetDeviceCaps(hdc, VERTRES) };
-        let dpi_x = unsafe { GetDeviceCaps(hdc, LOGPIXELSX) };
-        let dpi_y = unsafe { GetDeviceCaps(hdc, LOGPIXELSY) };
+        let caps = |hdc| unsafe {
+            (GetDeviceCaps(hdc, HORZRES), GetDeviceCaps(hdc, VERTRES), GetDeviceCaps(hdc, LOGPIXELSX), GetDeviceCaps(hdc, LOGPIXELSY))
+        };
+        let (mut page_w, mut page_h, mut dpi_x, mut dpi_y) = caps(hdc);
 
         let doc_name = wide("PDF Rider document");
         let output = job.output_file.as_ref().map(|p| wide(&p.to_string_lossy()));
@@ -476,6 +536,15 @@ pub mod win {
                 let stage = Stage::Page(copy * total + page_no);
                 let (img_w, img_h, dib) = decode_page(page_b64, page_no)?;
 
+                // Turn the sheet when this page's orientation differs from the last.
+                if (img_w > img_h) != landscape && !devmode_ptr(img_w > img_h).is_null() {
+                    landscape = img_w > img_h;
+                    if unsafe { ResetDCW(hdc, devmode_ptr(landscape)) }.is_null() {
+                        return Err(fail(stage));
+                    }
+                    (page_w, page_h, dpi_x, dpi_y) = caps(hdc);
+                }
+
                 let bmi = BITMAPINFO {
                     bmiHeader: BITMAPINFOHEADER {
                         biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -493,14 +562,15 @@ pub mod win {
                     bmiColors: [RGBQUAD { rgbBlue: 0, rgbGreen: 0, rgbRed: 0, rgbReserved: 0 }],
                 };
 
-                let (dest_x, dest_y, dest_w, dest_h) = if job.actual_size {
-                    // Map image pixels to printer units at native DPI
-                    let w = (img_w as i64 * dpi_x as i64 / RENDER_DPI) as i32;
-                    let h = (img_h as i64 * dpi_y as i64 / RENDER_DPI) as i32;
-                    (((page_w - w) / 2).max(0), ((page_h - h) / 2).max(0), w.min(page_w), h.min(page_h))
+                let p = if job.actual_size {
+                    // Image pixels at their real size, cropped (not squashed) to the printable area
+                    actual_size_placement(img_w, img_h, dpi_x, dpi_y, page_w, page_h)
                 } else {
                     let (w, h) = fit_within(img_w, img_h, page_w, page_h);
-                    ((page_w - w) / 2, (page_h - h) / 2, w, h)
+                    Placement {
+                        dest_x: (page_w - w) / 2, dest_y: (page_h - h) / 2, dest_w: w, dest_h: h,
+                        src_x: 0, src_y: 0, src_w: img_w as i32, src_h: img_h as i32,
+                    }
                 };
 
                 if unsafe { StartPage(hdc) } <= 0 {
@@ -508,7 +578,8 @@ pub mod win {
                 }
                 let lines = unsafe {
                     StretchDIBits(
-                        hdc, dest_x, dest_y, dest_w, dest_h, 0, 0, img_w as i32, img_h as i32,
+                        // DIB source y counts from the bottom row
+                        hdc, p.dest_x, p.dest_y, p.dest_w, p.dest_h, p.src_x, img_h as i32 - p.src_y - p.src_h, p.src_w, p.src_h,
                         dib.as_ptr() as *const _, &bmi, DIB_RGB_COLORS, SRCCOPY,
                     )
                 };
@@ -526,6 +597,36 @@ pub mod win {
         }
         dc.in_job = false;
         Ok(())
+    }
+
+    pub fn printer_paper(printer_name: Option<String>) -> Result<PrinterPaper, PrintError> {
+        use winapi::um::wingdi::{CreateICW, DeleteDC, GetDeviceCaps, HORZRES, LOGPIXELSX, LOGPIXELSY, VERTRES};
+        const PHYSICALWIDTH: i32 = 110;
+        const PHYSICALHEIGHT: i32 = 111;
+        const PHYSICALOFFSETX: i32 = 112;
+        const PHYSICALOFFSETY: i32 = 113;
+        let printer = resolve_printer(printer_name, default_printer_name)?;
+        let printer_w = wide(&printer);
+        let sheet = |landscape: bool| -> Result<PaperSheet, PrintError> {
+            let dm = printer_devmode(&printer_w, landscape);
+            let dm_ptr = dm.as_ref().map_or(ptr::null(), |b| b.as_ptr() as *const winapi::um::wingdi::DEVMODEW);
+            let ic = unsafe { CreateICW(ptr::null(), printer_w.as_ptr(), ptr::null(), dm_ptr) };
+            if ic.is_null() {
+                let (code, text) = last_error();
+                return Err(describe_failure(Stage::OpenPrinter, code, &printer, &text));
+            }
+            let cap = |i| unsafe { GetDeviceCaps(ic, i) } as f64;
+            let (dx, dy) = (cap(LOGPIXELSX).max(1.0), cap(LOGPIXELSY).max(1.0));
+            let mm = |v: f64, dpi: f64| (v / dpi * 25.4 * 100.0).round() / 100.0;
+            let s = PaperSheet {
+                width_mm: mm(cap(PHYSICALWIDTH), dx),
+                height_mm: mm(cap(PHYSICALHEIGHT), dy),
+                printable: [mm(cap(PHYSICALOFFSETX), dx), mm(cap(PHYSICALOFFSETY), dy), mm(cap(HORZRES), dx), mm(cap(VERTRES), dy)],
+            };
+            unsafe { DeleteDC(ic) };
+            Ok(s)
+        };
+        Ok(PrinterPaper { portrait: sheet(false)?, landscape: sheet(true)? })
     }
 
     /// The printer driver's DEVMODE with the requested orientation set, as a
@@ -588,6 +689,25 @@ mod tests {
         assert_eq!(fit_within(1414, 1000, 4800, 6600), (4800, 3394));
         // Exact match
         assert_eq!(fit_within(100, 200, 50, 100), (50, 100));
+    }
+
+    #[test]
+    fn actual_size_crops_instead_of_squashing() {
+        // A4 page rendered at 200 dpi (1654 × 2339 px) on a 600 dpi printer
+        // whose printable area (4800 × 6800) is smaller than the page.
+        let p = actual_size_placement(1654, 2339, 600, 600, 4800, 6800);
+        // Real size: 1654 px at 200 dpi = 4962 printer units, wider than 4800
+        assert_eq!((p.dest_w, p.dest_h), (4800, 6800), "fills the printable area");
+        // ...by cutting the edges of the image, not by squashing it: the
+        // source keeps the destination's proportions at 200 → 600 dpi.
+        assert_eq!((p.src_w, p.src_h), (1600, 2266));
+        assert_eq!((p.src_x, p.src_y), (27, 36), "centred crop");
+        assert_eq!((p.dest_x, p.dest_y), (0, 0));
+        // Smaller than the printable area: whole image, centred, real size.
+        let q = actual_size_placement(400, 300, 600, 600, 4800, 6800);
+        assert_eq!((q.src_x, q.src_y, q.src_w, q.src_h), (0, 0, 400, 300));
+        assert_eq!((q.dest_w, q.dest_h), (1200, 900));
+        assert_eq!((q.dest_x, q.dest_y), (1800, 2950));
     }
 
     #[test]
@@ -689,7 +809,6 @@ mod windows_print_tests {
             pages_b64: pages,
             printer_name: Some(printer.into()),
             copies: 1,
-            landscape: Some(false),
             actual_size: false,
             output_file: output,
         }
@@ -732,6 +851,76 @@ mod windows_print_tests {
         assert!(bytes.starts_with(b"%PDF"), "no PDF produced ({} bytes)", bytes.len());
         let doc = lopdf::Document::load_mem(&bytes).expect("spooled output is a valid PDF");
         assert_eq!(doc.get_pages().len(), 2);
+    }
+
+    /// A white JPEG page of `w` × `h` pixels, base64.
+    fn page_b64(w: u32, h: u32) -> String {
+        use base64::Engine;
+        let img = image::RgbImage::from_pixel(w, h, image::Rgb([255, 255, 255]));
+        let mut jpeg = Vec::new();
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .unwrap();
+        base64::engine::general_purpose::STANDARD.encode(jpeg)
+    }
+
+    /// Print `pages` to "Microsoft Print to PDF" and return each page's
+    /// (width, height) in points, or None when that printer is absent.
+    fn print_to_pdf_page_sizes(pages: Vec<String>, tag: &str) -> Option<Vec<(f64, f64)>> {
+        let out = std::env::temp_dir().join(format!("pdf-rider-orient-{tag}-{}.pdf", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        match win::print(&job("Microsoft Print to PDF", pages, Some(out.clone()))) {
+            Ok(()) => {}
+            Err(e) if e.kind == PrintErrorKind::PrinterNotFound => return None,
+            Err(e) => panic!("{e}"),
+        }
+        let mut bytes = Vec::new();
+        for _ in 0..100 {
+            bytes = std::fs::read(&out).unwrap_or_default();
+            if bytes.trim_ascii_end().ends_with(b"%%EOF") { break; }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let _ = std::fs::remove_file(&out);
+        let doc = lopdf::Document::load_mem(&bytes).expect("spooled output is a valid PDF");
+        Some(doc.get_pages().values().map(|&id| {
+            // /MediaBox may be inherited from the page tree
+            let mut cur = doc.get_object(id).unwrap().as_dict().unwrap().clone();
+            loop {
+                if let Ok(mb) = cur.get(b"MediaBox") {
+                    let v: Vec<f64> = mb.as_array().unwrap().iter().map(|o| o.as_float().map(f64::from).unwrap_or_else(|_| o.as_i64().unwrap() as f64)).collect();
+                    let rot = cur.get(b"Rotate").ok().and_then(|o| o.as_i64().ok()).unwrap_or(0);
+                    let (w, h) = (v[2] - v[0], v[3] - v[1]);
+                    return if rot % 180 == 0 { (w, h) } else { (h, w) };
+                }
+                let parent = cur.get(b"Parent").unwrap().as_reference().unwrap();
+                cur = doc.get_object(parent).unwrap().as_dict().unwrap().clone();
+            }
+        }).collect())
+    }
+
+    #[test]
+    fn printer_paper_reports_both_orientations() {
+        let paper = match win::printer_paper(Some("Microsoft Print to PDF".into())) {
+            Ok(p) => p,
+            Err(e) if e.kind == PrintErrorKind::PrinterNotFound => return,
+            Err(e) => panic!("{e}"),
+        };
+        let (p, l) = (&paper.portrait, &paper.landscape);
+        assert!(p.height_mm > p.width_mm, "{p:?}");
+        assert!((p.width_mm - l.height_mm).abs() < 0.5 && (p.height_mm - l.width_mm).abs() < 0.5, "same paper turned: {p:?} {l:?}");
+        // A4 (210 × 297) or Letter (215.9 × 279.4), depending on the locale
+        assert!((200.0..=220.0).contains(&p.width_mm), "{p:?}");
+        let [x, y, w, h] = p.printable;
+        assert!(x >= 0.0 && y >= 0.0 && x + w <= p.width_mm + 0.5 && y + h <= p.height_mm + 0.5, "printable area inside the sheet: {p:?}");
+    }
+
+    /// Each sheet follows its page: a portrait page prints on a portrait
+    /// sheet, a landscape page on a landscape one, in the same job.
+    #[test]
+    fn orientation_follows_each_page() {
+        let Some(sizes) = print_to_pdf_page_sizes(vec![page_b64(40, 60), page_b64(60, 40), page_b64(40, 60)], "mixed") else { return };
+        let shape = |(w, h): (f64, f64)| if w > h { "landscape" } else { "portrait" };
+        assert_eq!(sizes.iter().map(|&s| shape(s)).collect::<Vec<_>>(), ["portrait", "landscape", "portrait"], "{sizes:?}");
     }
 
     /// A page that cannot be decoded aborts the job instead of leaving a

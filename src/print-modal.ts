@@ -1,5 +1,6 @@
 import type { Translations } from "./i18n";
-import { listPrinters } from "./tauri-bridge";
+import { listPrinters, printerPaper } from "./tauri-bridge";
+import { isPdfPrinter, sheetLayout, type PrinterPaper } from "./print-preview";
 import { errorText } from "./print-errors";
 import { fill } from "./i18n";
 import { Sheet } from "./sheet";
@@ -8,11 +9,18 @@ export interface PrintSettings {
   printerName: string;
   pageRange: number[];
   copies: number;
-  orientation: "portrait" | "landscape";
   fitMode: "fit" | "actual";
 }
 
 type PrintHandler = (settings: PrintSettings) => void;
+
+/** Where the preview gets the document's pages from (the viewer). */
+export interface PreviewPageSource {
+  /** Page size in points, as printed (rotation applied). */
+  size(page: number): Promise<{ w: number; h: number }>;
+  /** The page rendered `widthPx` pixels wide. */
+  render(page: number, widthPx: number): Promise<HTMLCanvasElement | null>;
+}
 
 export class PrintModal {
   private backdrop: HTMLElement;
@@ -29,6 +37,18 @@ export class PrintModal {
   private confirmHandlers: PrintHandler[] = [];
 
   private savedNoPrintersText: string | null = null;
+
+  // Preview
+  private previewCanvas: HTMLCanvasElement;
+  private sheetLabel: HTMLElement;
+  private prevBtn: HTMLButtonElement;
+  private nextBtn: HTMLButtonElement;
+  private pageSource: PreviewPageSource | null = null;
+  private paper: PrinterPaper | null = null;
+  private paperFor = "";
+  private sheetIndex = 0;
+  /** Bumped on every redraw request: a slower, older render does not overwrite a newer one. */
+  private previewToken = 0;
   private _pageCount = 1;
   private _currentPage = 1;
 
@@ -40,6 +60,10 @@ export class PrintModal {
     this.copiesInput   = document.getElementById("print-copies") as HTMLInputElement;
     this.printBtn      = document.getElementById("print-confirm-btn") as HTMLButtonElement;
     this.noPrintersMsg = document.getElementById("print-no-printers")!;
+    this.previewCanvas = document.getElementById("print-preview-canvas") as HTMLCanvasElement;
+    this.sheetLabel    = document.getElementById("print-sheet-label")!;
+    this.prevBtn       = document.getElementById("print-prev-sheet") as HTMLButtonElement;
+    this.nextBtn       = document.getElementById("print-next-sheet") as HTMLButtonElement;
     this.bind();
   }
 
@@ -61,11 +85,17 @@ export class PrintModal {
 
   isOpen(): boolean { return this.sheet.isOpen(); }
 
+  /** The document the preview shows (set once by the app). */
+  setPageSource(source: PreviewPageSource): void {
+    this.pageSource = source;
+  }
+
   onConfirm(cb: PrintHandler): void {
     this.confirmHandlers.push(cb);
   }
 
-  async open(pageCount: number, currentPage: number, dims: { w: number; h: number }): Promise<void> {
+  /** Each sheet takes its page's orientation automatically (see print_pages). */
+  async open(pageCount: number, currentPage: number): Promise<void> {
     this._pageCount = pageCount;
     this._currentPage = currentPage;
     this.refreshRangeLabels();
@@ -76,10 +106,6 @@ export class PrintModal {
     this.rangeCustomInput.value = "";
     this.rangeCustomInput.disabled = true;
     (this.backdrop.querySelector("input[name='print-scale'][value='fit']") as HTMLInputElement).checked = true;
-
-    // Auto-detect orientation from page dimensions
-    const isLandscape = dims.w > dims.h;
-    (this.backdrop.querySelector(`input[name='print-orient'][value='${isLandscape ? "landscape" : "portrait"}']`) as HTMLInputElement).checked = true;
 
     // Populate printers
     try {
@@ -114,6 +140,80 @@ export class PrintModal {
     }
 
     this.sheet.open(this.printBtn.disabled ? null : this.printerSelect);
+    // Start on the sheet of the current page when it is in the range.
+    this.sheetIndex = Math.max(0, this.parsePageRange().indexOf(currentPage));
+    void this.refreshPreview();
+  }
+
+  // ── Preview ─────────────────────────────────────────────────────────────
+
+  private fitMode(): "fit" | "actual" {
+    return (this.backdrop.querySelector("input[name='print-scale']:checked") as HTMLInputElement).value as "fit" | "actual";
+  }
+
+  /** Redraw the preview from the current settings (printer, pages, scale, sheet). */
+  private async refreshPreview(): Promise<void> {
+    const token = ++this.previewToken;
+    const pages = this.parsePageRange();
+    this.sheetIndex = Math.min(Math.max(this.sheetIndex, 0), pages.length - 1);
+    const n = pages[this.sheetIndex];
+    this.prevBtn.disabled = this.sheetIndex <= 0;
+    this.nextBtn.disabled = this.sheetIndex >= pages.length - 1;
+    this.sheetLabel.textContent = fill(this.t?.printSheetOf ?? "Sheet {n} of {total}", { n: this.sheetIndex + 1, total: pages.length });
+
+    const printer = this.printerSelect.value;
+    if (printer !== this.paperFor) {
+      this.paperFor = printer;
+      try { this.paper = await printerPaper(printer || undefined); } catch { this.paper = null; }
+      if (token !== this.previewToken) return;
+    }
+    if (!this.pageSource || !this.isOpen()) return;
+
+    const size = await this.pageSource.size(n);
+    if (token !== this.previewToken) return;
+    const layout = sheetLayout(size, this.paper, this.fitMode(), isPdfPrinter(printer));
+
+    // Canvas at the box's size × devicePixelRatio; the sheet scaled into it.
+    const cssW = this.previewCanvas.clientWidth || 380, cssH = this.previewCanvas.clientHeight || 240;
+    const dpr = window.devicePixelRatio || 1;
+    const k = Math.min((cssW - 8) / layout.sheet.w, (cssH - 8) / layout.sheet.h); // CSS px per mm
+    const pageImg = await this.pageSource.render(n, Math.max(1, Math.round(layout.page.w * k * dpr)));
+    if (token !== this.previewToken) return;
+
+    const c = this.previewCanvas;
+    c.width = Math.round(cssW * dpr);
+    c.height = Math.round(cssH * dpr);
+    const g = c.getContext("2d")!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, cssW, cssH);
+    const ox = (cssW - layout.sheet.w * k) / 2, oy = (cssH - layout.sheet.h * k) / 2;
+    const r = (x: number, y: number, w: number, h: number) => [ox + x * k, oy + y * k, w * k, h * k] as const;
+    // The sheet of paper
+    g.save();
+    g.shadowColor = "rgba(0, 0, 0, .25)";
+    g.shadowBlur = 6;
+    g.shadowOffsetY = 1;
+    g.fillStyle = "#fff";
+    g.fillRect(...r(0, 0, layout.sheet.w, layout.sheet.h));
+    g.restore();
+    // The page, cropped to what the printer can print
+    g.save();
+    if (layout.clip) {
+      g.beginPath();
+      g.rect(...r(layout.clip.x, layout.clip.y, layout.clip.w, layout.clip.h));
+      g.clip();
+    }
+    if (pageImg) g.drawImage(pageImg, ...r(layout.page.x, layout.page.y, layout.page.w, layout.page.h));
+    g.restore();
+    // The printable area's edge, when the printer has margins
+    if (layout.clip && (layout.clip.x > 0.5 || layout.clip.y > 0.5)) {
+      g.save();
+      g.setLineDash([3, 3]);
+      g.strokeStyle = "rgba(120, 110, 130, .6)";
+      g.lineWidth = 1;
+      g.strokeRect(...r(layout.clip.x, layout.clip.y, layout.clip.w, layout.clip.h));
+      g.restore();
+    }
   }
 
   close(): void {
@@ -173,18 +273,26 @@ export class PrintModal {
         if (radio.value === "custom" && radio.checked) {
           this.rangeCustomInput.focus();
         }
+        this.sheetIndex = 0;
+        void this.refreshPreview();
       });
     });
 
+    // The preview follows every setting that changes what comes out
+    this.rangeCustomInput.addEventListener("input", () => { this.sheetIndex = 0; void this.refreshPreview(); });
+    this.printerSelect.addEventListener("change", () => void this.refreshPreview());
+    this.backdrop.querySelectorAll<HTMLInputElement>("input[name='print-scale']")
+      .forEach(r => r.addEventListener("change", () => void this.refreshPreview()));
+    this.prevBtn.addEventListener("click", () => { this.sheetIndex--; void this.refreshPreview(); });
+    this.nextBtn.addEventListener("click", () => { this.sheetIndex++; void this.refreshPreview(); });
+
     // Print button
     this.printBtn.addEventListener("click", () => {
-      const orientation = (this.backdrop.querySelector("input[name='print-orient']:checked") as HTMLInputElement).value as "portrait" | "landscape";
       const fitMode = (this.backdrop.querySelector("input[name='print-scale']:checked") as HTMLInputElement).value as "fit" | "actual";
       const settings: PrintSettings = {
         printerName: this.printerSelect.value,
         pageRange: this.parsePageRange(),
         copies: Math.max(1, parseInt(this.copiesInput.value, 10) || 1),
-        orientation,
         fitMode,
       };
       this.close();
@@ -203,7 +311,6 @@ export class PrintModal {
     reg("print-printer-label", "printPrinter");
     reg("print-no-printers",   "printNoPrinters");
     reg("print-copies-label",  "printCopies");
-    reg("print-orient-label",  "printOrientation");
     reg("print-scale-label",   "printScale");
 
   }

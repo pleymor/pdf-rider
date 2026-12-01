@@ -841,6 +841,31 @@ export class PdfViewer {
     return this.renderPagesForPrint(pages, dpi);
   }
 
+  /** Size of page `n` in points, as printed (with the page's and the view's rotation). */
+  async pageSizeForPrint(n: number): Promise<{ w: number; h: number }> {
+    if (!this.pdfDoc || n < 1 || n > this._pageCount) return { w: 595.28, h: 841.89 };
+    const page = await this.pdfDoc.getPage(n);
+    const v = page.getViewport({ scale: 1, rotation: (page.rotate + this._rotation) % 360 });
+    return { w: v.width, h: v.height };
+  }
+
+  /** Page `n` rendered `widthPx` pixels wide, as it is rendered for printing (for the print preview). */
+  async renderPageForPreview(n: number, widthPx: number): Promise<HTMLCanvasElement | null> {
+    if (!this.pdfDoc || n < 1 || n > this._pageCount) return null;
+    const page = await this.pdfDoc.getPage(n);
+    const rotation = (page.rotate + this._rotation) % 360;
+    const base = page.getViewport({ scale: 1, rotation });
+    const viewport = page.getViewport({ scale: widthPx / base.width, rotation });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    return canvas;
+  }
+
   async renderPagesForPrint(pageNumbers: number[], dpi = 200): Promise<string[]> {
     if (!this.pdfDoc) return [];
     const scale   = dpi / 72;

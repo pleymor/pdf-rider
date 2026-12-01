@@ -1232,6 +1232,12 @@ select.field-input option { background: var(--surface); color: var(--text); }
   z-index: 9999;
 }
 
+/* Print preview: the sheet as it will come out, page by page. */
+.print-preview { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 12px; padding: 12px; border-radius: 12px; background: var(--viewer); }
+#print-preview-canvas { width: 100%; height: 240px; display: block; }
+.print-preview-nav { display: flex; align-items: center; gap: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.print-preview-nav .ib:disabled { opacity: .35; }
+
 /* ── Merge ──────────────────────────────────────────────────────────────── */
 
 .merge-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
