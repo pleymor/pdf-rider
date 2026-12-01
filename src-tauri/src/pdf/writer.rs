@@ -570,7 +570,7 @@ pub fn write_annotations_for_page(
         // If we had a previous stream, empty it so stale operators are gone
         if let Some(sid) = existing_stream_id {
             let obj = doc.get_object_mut(sid).map_err(|e| e.to_string())?;
-            if let Object::Stream(s) = obj { s.content = vec![]; }
+            if let Object::Stream(s) = obj { s.set_plain_content(vec![]); }
             return Ok(Some(sid));
         }
         return Ok(None);
@@ -801,7 +801,7 @@ fn clear_annotation_streams(doc: &mut Document, meta: &AnnotationMeta) -> Result
         let sid = (arr[0], arr[1] as u16);
         if let Ok(obj) = doc.get_object_mut(sid) {
             if let Object::Stream(s) = obj {
-                s.content = vec![];
+                s.set_plain_content(vec![]);
             }
         }
     }

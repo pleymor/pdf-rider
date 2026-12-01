@@ -122,7 +122,7 @@ pub fn save_annotated_pdf(
             inc.opt_clone_object_to_new_document(sid)
                 .map_err(|e| e.to_string())?;
             if let Ok(Object::Stream(s)) = inc.new_document.get_object_mut(sid) {
-                s.content = vec![];
+                s.set_plain_content(vec![]);
             }
         }
     }
@@ -169,11 +169,7 @@ pub fn flatten_pdf(
     form_fields: Vec<FormFieldValue>,
 ) -> Result<(), String> {
     let mut doc = Document::load(&input_path).map_err(|e| e.to_string())?;
-    let originals: Vec<(u32, Vec<u8>)> = doc
-        .get_pages()
-        .into_iter()
-        .map(|(n, id)| (n, doc.get_page_content(id).unwrap_or_default()))
-        .collect();
+    let originals = page_contents_to_keep(&doc);
 
     crate::pdf::flatten::flatten_document(&mut doc, &annotations, rotation_delta, &form_fields)?;
 
@@ -190,22 +186,45 @@ pub fn flatten_pdf(
     })
 }
 
-/// Every page of the file at `path` must still contain its original content.
-fn verify_pages_kept(path: &std::path::Path, originals: &[(u32, Vec<u8>)]) -> Result<(), String> {
+/// Each page's own content streams, decoded: everything but PDF Rider's
+/// annotation burn streams, which flattening redraws from the current list.
+fn page_contents_to_keep(doc: &Document) -> Vec<(u32, Vec<Vec<u8>>)> {
+    let burn: HashSet<ObjectId> = writer::load_meta(doc)
+        .stream_ids
+        .values()
+        .map(|a| (a[0], a[1] as u16))
+        .collect();
+    doc.get_pages()
+        .into_iter()
+        .map(|(n, page_id)| {
+            let streams = doc
+                .get_page_contents(page_id)
+                .into_iter()
+                .filter(|id| !burn.contains(id))
+                .filter_map(|id| doc.get_object(id).ok().and_then(|o| o.as_stream().ok()))
+                .map(|s| s.decompressed_content().unwrap_or_else(|_| s.content.clone()))
+                .collect();
+            (n, streams)
+        })
+        .collect()
+}
+
+/// Every page of the file at `path` must still contain each of its original content streams.
+fn verify_pages_kept(path: &std::path::Path, originals: &[(u32, Vec<Vec<u8>>)]) -> Result<(), String> {
     let saved = Document::load(path).map_err(|e| format!("FLATTEN_UNSAFE: the flattened copy cannot be read back ({e})"))?;
     let pages = saved.get_pages();
     if pages.len() != originals.len() {
         return Err(format!("FLATTEN_UNSAFE: the flattened copy has {} pages instead of {}", pages.len(), originals.len()));
     }
-    for (n, original) in originals {
+    for (n, streams) in originals {
         let content = pages.get(n).and_then(|id| saved.get_page_content(*id).ok()).unwrap_or_default();
-        let trimmed: &[u8] = {
+        for original in streams {
             let s = original.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(original.len());
             let e = original.iter().rposition(|b| !b.is_ascii_whitespace()).map_or(s, |e| e + 1);
-            &original[s..e]
-        };
-        if !trimmed.is_empty() && !content.windows(trimmed.len()).any(|w| w == trimmed) {
-            return Err(format!("FLATTEN_UNSAFE: page {n} would lose its content in the flattened copy"));
+            let trimmed = &original[s..e];
+            if !trimmed.is_empty() && !content.windows(trimmed.len()).any(|w| w == trimmed) {
+                return Err(format!("FLATTEN_UNSAFE: page {n} would lose its content in the flattened copy"));
+            }
         }
     }
     Ok(())
@@ -367,7 +386,7 @@ pub fn strip_annotation_streams(
         inc.opt_clone_object_to_new_document(sid)
             .map_err(|e| e.to_string())?;
         if let Ok(Object::Stream(s)) = inc.new_document.get_object_mut(sid) {
-            s.content = vec![];
+            s.set_plain_content(vec![]);
         }
     }
     inc.save(&output_path).map_err(|e| e.to_string())?;
@@ -570,12 +589,81 @@ mod tests {
         let _ = std::fs::remove_file(&output);
     }
 
+    /// A one-page file saved by PDF Rider with a vector signature.
+    fn saved_with_vector_signature(tag: &str) -> std::path::PathBuf {
+        use crate::pdf::models::{SignatureAnnotation, SignatureVector};
+        let (mut doc, _) = build_nested_pdf(1, 1);
+        let blank = std::env::temp_dir().join(format!("pdf-rider-test-{tag}-blank.pdf"));
+        let saved = std::env::temp_dir().join(format!("pdf-rider-test-{tag}-saved.pdf"));
+        doc.save(&blank).unwrap();
+        let sig = Annotation::Signature(SignatureAnnotation {
+            page: 1, x: 50.0, y: 50.0, width: 150.0, height: 60.0, image_data: String::new(),
+            vector: Some(SignatureVector { paths: vec![vec![[0.1, 0.1], [0.5, 0.3], [0.9, 0.1]]], nib: [0.005, -0.003], hairline: 0.002 }),
+        });
+        save_annotated_pdf(blank.to_string_lossy().into_owned(), saved.to_string_lossy().into_owned(), vec![sig], 0, vec![]).unwrap();
+        let _ = std::fs::remove_file(&blank);
+        saved
+    }
+
+    /// Every stream PDF Rider emptied must be a valid empty stream: no /Filter left.
+    fn assert_emptied_streams_are_plain(path: &std::path::Path, meta_from: &std::path::Path) {
+        let ids = writer::load_meta(&Document::load(meta_from).unwrap()).stream_ids;
+        let doc = Document::load(path).unwrap();
+        for arr in ids.values() {
+            let s = doc.get_object((arr[0], arr[1] as u16)).unwrap().as_stream().unwrap();
+            if s.content.is_empty() {
+                assert!(s.dict.get(b"Filter").is_err(), "an empty stream must not claim to be FlateDecode-compressed");
+            }
+        }
+    }
+
+    #[test]
+    fn deleting_a_saved_vector_signature_leaves_a_valid_empty_stream() {
+        let saved = saved_with_vector_signature("delete");
+        let again = std::env::temp_dir().join("pdf-rider-test-delete-again.pdf");
+        save_annotated_pdf(saved.to_string_lossy().into_owned(), again.to_string_lossy().into_owned(), vec![], 0, vec![]).unwrap();
+        assert_emptied_streams_are_plain(&again, &saved);
+        let _ = std::fs::remove_file(&saved);
+        let _ = std::fs::remove_file(&again);
+    }
+
+    #[test]
+    fn the_display_copy_of_a_vector_signature_has_valid_empty_streams() {
+        let saved = saved_with_vector_signature("strip");
+        let shown = std::env::temp_dir().join("pdf-rider-test-strip-shown.pdf");
+        strip_annotation_streams(saved.to_string_lossy().into_owned(), shown.to_string_lossy().into_owned()).unwrap();
+        assert_emptied_streams_are_plain(&shown, &saved);
+        let _ = std::fs::remove_file(&saved);
+        let _ = std::fs::remove_file(&shown);
+    }
+
+    #[test]
+    fn flattens_a_file_that_already_holds_saved_annotations() {
+        let saved = saved_with_vector_signature("reflatten");
+        let flat = std::env::temp_dir().join("pdf-rider-test-reflatten-flat.pdf");
+        // Kept: drawn exactly once (its old burn stream is redrawn, not doubled).
+        let anns = read_annotations(saved.to_string_lossy().into_owned()).unwrap();
+        flatten_pdf(saved.to_string_lossy().into_owned(), flat.to_string_lossy().into_owned(), anns, 0, vec![])
+            .expect("the old burn stream is not page content the copy must keep");
+        let doc = Document::load(&flat).unwrap();
+        let ops = String::from_utf8_lossy(&doc.get_page_content(*doc.get_pages().get(&1).unwrap()).unwrap()).into_owned();
+        assert_eq!(ops.matches("150.0000 0 0 -150.0000").count(), 1, "the signature is drawn exactly once");
+        // Deleted before flattening: gone, and that is not "lost page content".
+        flatten_pdf(saved.to_string_lossy().into_owned(), flat.to_string_lossy().into_owned(), vec![], 0, vec![])
+            .expect("a deleted annotation is not lost page content");
+        let doc = Document::load(&flat).unwrap();
+        let ops = String::from_utf8_lossy(&doc.get_page_content(*doc.get_pages().get(&1).unwrap()).unwrap()).into_owned();
+        assert!(!ops.contains("150.0000 0 0 -150.0000"), "the deleted signature is not drawn");
+        let _ = std::fs::remove_file(&saved);
+        let _ = std::fs::remove_file(&flat);
+    }
+
     #[test]
     fn flatten_check_refuses_a_copy_that_lost_page_content() {
         let (mut doc, _) = build_nested_pdf(1, 1);
         let path = std::env::temp_dir().join("pdf-rider-test-flatten-check.pdf");
         doc.save(&path).unwrap();
-        let originals = vec![(1u32, b"0 0 1 rg 1 2 3 4 re f MISSING".to_vec())];
+        let originals = vec![(1u32, vec![b"0 0 1 rg 1 2 3 4 re f MISSING".to_vec()])];
         let err = verify_pages_kept(&path, &originals).unwrap_err();
         assert!(err.starts_with("FLATTEN_UNSAFE"), "{err}");
         let _ = std::fs::remove_file(&path);
