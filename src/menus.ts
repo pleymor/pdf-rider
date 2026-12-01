@@ -14,6 +14,7 @@ export type ToolbarEvent =
   | { type: "open" }
   | { type: "save" }
   | { type: "save-as" }
+  | { type: "flatten" }
   | { type: "compress" }
   | { type: "rotate" }
   | { type: "zoom-in" }
@@ -61,6 +62,7 @@ export const MENUS: readonly MenuDef[] = [
       null,
       { label: "btnSave", shortcut: "Ctrl+S", event: { type: "save" }, icon: ICON_C_SAVE, requiresDoc: true },
       { label: "btnSaveAs", shortcut: "Ctrl+Shift+S", event: { type: "save-as" }, requiresDoc: true },
+      { label: "menuFlatten", event: { type: "flatten" }, requiresDoc: true },
       { label: "btnCompress", shortcut: "Ctrl+Shift+E", event: { type: "compress" }, icon: ICON_FEAT_COMPRESS, requiresDoc: true },
       { label: "menuMerge", event: { type: "merge" }, icon: ICON_FEAT_MERGE },
       null,

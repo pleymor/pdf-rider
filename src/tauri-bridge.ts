@@ -46,6 +46,22 @@ export async function saveAnnotatedPdf(
   });
 }
 
+/**
+ * Writes a flattened copy of the PDF at `inputPath` to `outputPath`: the
+ * annotations and filled form fields become page content and can no longer
+ * be edited. The source is never modified. Fails with a message starting
+ * with "FLATTEN_UNSAFE" when the copy could not be written without damage.
+ */
+export async function flattenPdf(
+  inputPath: string,
+  outputPath: string,
+  annotations: Annotation[],
+  rotationDelta = 0,
+  formFields: FormFieldValue[] = [],
+): Promise<void> {
+  return invoke<void>("flatten_pdf", { inputPath, outputPath, annotations, rotationDelta, formFields });
+}
+
 /** Creates a copy of the PDF with annotation content streams emptied (display use).
  *  CCAnnot metadata is preserved. Returns true if streams were found and cleared. */
 export async function stripAnnotationStreams(

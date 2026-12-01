@@ -48,6 +48,12 @@ export interface RiderStrings {
   signSaveForNext: string;
   signPlace: string;
   signPadLabel: string;
+  signResize: string;
+  menuFlatten: string;
+  flattenSuffix: string;
+  flattenDone: string;
+  flattenFailed: string;
+  flattenUnsafe: string;
   mergeAddOrDrop: string;
   mergeFilesOne: string;
   mergeFilesOther: string;
@@ -147,6 +153,12 @@ export const RIDER_EN: RiderStrings = {
   signSaveForNext: "Save this signature for next time",
   signPlace: "Place on page",
   signPadLabel: "Signature pad: draw with the mouse, pen or finger",
+  signResize: "Resize the panel (left and right arrow keys)",
+  menuFlatten: "Flatten annotations…",
+  flattenSuffix: "flattened",
+  flattenDone: "Flattened copy saved: its annotations and form fields can no longer be edited.",
+  flattenFailed: "Could not flatten the PDF.",
+  flattenUnsafe: "This PDF could not be flattened safely. Nothing was written; the original is untouched.",
   mergeAddOrDrop: "Add files, or drop them here",
   mergeFilesOne: "{n} file",
   mergeFilesOther: "{n} files",

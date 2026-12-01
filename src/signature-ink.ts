@@ -1,11 +1,16 @@
 // Signature ink: capture and rendering of hand-drawn strokes.
 //
 // The stroke must follow the hand. Every captured point is kept (including the
-// ones the browser coalesces into a single pointermove) and the curve passes
-// through each of them: a centripetal Catmull-Rom spline only rounds the path
-// *between* samples, so it never cuts a corner or closes a loop. Earlier the
-// pad decimated the stroke (Douglas-Peucker) and then averaged the remaining
-// points, which flattened zigzags, shrank loops and erased small circles.
+// ones the browser coalesces into a single pointermove). A light smoothing
+// along the path (a few px, never across a sharp corner) removes the pixel
+// staircase of whole-pixel mouse positions, then a centripetal Catmull-Rom
+// spline passes through every point, so corners and loops stay as drawn.
+// Earlier the pad decimated the stroke (Douglas-Peucker) and then averaged
+// the remaining points, which flattened zigzags, shrank loops and erased small
+// circles; drawing exactly through raw whole-pixel points showed the steps.
+//
+// The ink is a broad-nib pen at 30° (see NIB_ANGLE_DEG): thick and thin
+// strokes follow the direction of the hand, like calligraphy.
 //
 // Coordinates are pad CSS pixels; the caller scales the context for the
 // device pixel ratio or the export resolution.
@@ -15,10 +20,37 @@ export type Stroke = InkPoint[];
 
 /** Points closer than this (CSS px) to the previous one add nothing. */
 export const MIN_POINT_GAP = 0.35;
-/** Pen width range (CSS px): a little thicker on vertical strokes, like a nib. */
-export const PEN_MIN_WIDTH = 1.6;
-export const PEN_MAX_WIDTH = 3.0;
 export const INK_COLOR = "#0f0f23";
+
+/**
+ * Broad-nib pen (calligraphy): a flat nib held at NIB_ANGLE_DEG, pointing up
+ * and to the right. Moving along its edge draws a hairline, moving across it
+ * draws its full width; in between, the thickness follows the angle.
+ */
+export const NIB_ANGLE_DEG = 30;
+/**
+ * The pen is sized for a pad this wide (CSS px) and scales with the pad
+ * (penScaleFor): a bigger pad gives the hand more points per stroke, and the
+ * signature keeps the same weight once stamped (150 pt wide, see
+ * signatureStampSize): about 1.7 pt at full width, 0.5 pt for a hairline.
+ */
+export const PEN_REFERENCE_PAD_WIDTH = 410;
+/** Nib width at the reference pad width (CSS px): the thickest a stroke gets. */
+export const NIB_WIDTH = 4.6;
+/** The thinnest a stroke gets at the reference pad width (CSS px), so a hairline never vanishes. */
+export const HAIRLINE_WIDTH = 1.4;
+const NIB_COS = Math.cos((NIB_ANGLE_DEG * Math.PI) / 180);
+const NIB_SIN = Math.sin((NIB_ANGLE_DEG * Math.PI) / 180);
+
+/** Pen scale for a pad `padWidth` CSS px wide. */
+export function penScaleFor(padWidth: number): number {
+  return padWidth > 0 ? padWidth / PEN_REFERENCE_PAD_WIDTH : 1;
+}
+
+/** Half of the nib, as a vector (screen coordinates: up and to the right). */
+function nibHalf(scale: number): [number, number] {
+  return [NIB_COS * NIB_WIDTH * scale / 2, -NIB_SIN * NIB_WIDTH * scale / 2];
+}
 
 /** Width of a placed signature, in PDF points (as before); height follows the image. */
 export const STAMP_WIDTH_PT = 150;
@@ -87,59 +119,206 @@ export function catmullRomSegments(points: Stroke): Bezier[] {
   return segs;
 }
 
+/** Smoothing scale, in CSS px of path length: enough to hide whole-pixel steps. */
+export const SMOOTH_SIGMA = 4;
+/** A turn sharper than this, measured over CORNER_REACH px on each side, is a corner kept exact. */
+const CORNER_ANGLE = (60 * Math.PI) / 180;
+const CORNER_REACH = 4;
+
+/** Index of the first point at least `reach` px of path away from i, going `dir` (±1). */
+function reachIndex(s: number[], i: number, dir: 1 | -1, reach: number): number {
+  let j = i;
+  while (j + dir >= 0 && j + dir < s.length && Math.abs(s[j] - s[i]) < reach) j += dir;
+  return j;
+}
+
 /**
- * Pen width at each point: thicker where the stroke runs vertically. The
- * direction is taken over about 2 px of path on each side so pixel-sized
- * steps do not flicker, then lightly smoothed.
+ * Remove the pixel staircase of whole-pixel pointer positions without
+ * rounding what the hand drew: points are averaged with their neighbours
+ * along the path (Gaussian over path length, SMOOTH_SIGMA), but the stroke
+ * is split at sharp corners first, so no average reaches across a corner,
+ * and the corners and both ends stay exactly where they were captured.
  */
-export function penWidths(points: Stroke): number[] {
+export function smoothStroke(points: Stroke, sigma = SMOOTH_SIGMA): Stroke {
   const n = points.length;
-  const reach = 2;
-  const widths: number[] = [];
-  for (let i = 0; i < n; i++) {
-    let a = i, b = i;
-    while (a > 0 && Math.hypot(points[i][0] - points[a][0], points[i][1] - points[a][1]) < reach) a--;
-    while (b < n - 1 && Math.hypot(points[b][0] - points[i][0], points[b][1] - points[i][1]) < reach) b++;
-    const dx = points[b][0] - points[a][0], dy = points[b][1] - points[a][1];
-    const len = Math.hypot(dx, dy);
-    const verticality = len > 1e-6 ? Math.abs(dy) / len : 0.5;
-    widths.push(PEN_MIN_WIDTH + verticality * (PEN_MAX_WIDTH - PEN_MIN_WIDTH));
+  if (n < 3) return points.map((p) => [p[0], p[1]] as InkPoint);
+  const s = [0];
+  for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+
+  // Turning angle at each point, over CORNER_REACH px on each side.
+  const turn = new Array<number>(n).fill(0);
+  for (let i = 1; i < n - 1; i++) {
+    const a = points[reachIndex(s, i, -1, CORNER_REACH)], b = points[reachIndex(s, i, 1, CORNER_REACH)], p = points[i];
+    const ux = p[0] - a[0], uy = p[1] - a[1], vx = b[0] - p[0], vy = b[1] - p[1];
+    const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+    if (lu > 1e-6 && lv > 1e-6) turn[i] = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (lu * lv))));
   }
-  let out = widths;
-  for (let pass = 0; pass < 2; pass++) {
-    out = out.map((_, i) => {
-      let s = 0, c = 0;
-      for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { s += out[j]; c++; }
-      return s / c;
-    });
+  // Corners: the sharpest point of each run of sharp turns.
+  const pinned = [0];
+  for (let i = 1; i < n - 1; i++) {
+    if (turn[i] < CORNER_ANGLE) continue;
+    const lo = reachIndex(s, i, -1, CORNER_REACH / 2), hi = reachIndex(s, i, 1, CORNER_REACH / 2);
+    let isMax = true;
+    for (let j = lo; j <= hi && isMax; j++) if (turn[j] > turn[i] || (turn[j] === turn[i] && j < i)) isMax = false;
+    if (isMax) pinned.push(i);
+  }
+  pinned.push(n - 1);
+
+  const out: Stroke = points.map((p) => [p[0], p[1]] as InkPoint);
+  const reach = 3 * sigma, k2 = 2 * sigma * sigma;
+  for (let piece = 0; piece + 1 < pinned.length; piece++) {
+    const j0 = pinned[piece], j1 = pinned[piece + 1];
+    for (let i = j0 + 1; i < j1; i++) {
+      let sx = 0, sy = 0, sw = 0;
+      for (let j = i; j >= j0 && s[i] - s[j] <= reach; j--) {
+        const w = Math.exp(-((s[i] - s[j]) ** 2) / k2);
+        sx += w * points[j][0]; sy += w * points[j][1]; sw += w;
+      }
+      for (let j = i + 1; j <= j1 && s[j] - s[i] <= reach; j++) {
+        const w = Math.exp(-((s[j] - s[i]) ** 2) / k2);
+        sx += w * points[j][0]; sy += w * points[j][1]; sw += w;
+      }
+      out[i] = [sx / sw, sy / sw];
+    }
   }
   return out;
 }
 
-/** Draw strokes (pad CSS px) on `ctx`, whose transform maps CSS px to its pixels. */
-export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: Stroke[]): void {
+/** The Bézier segments a stroke is drawn with: smoothed, then a curve through every point. */
+export function strokeCurve(points: Stroke): Bezier[] {
+  return catmullRomSegments(smoothStroke(points));
+}
+
+/** Thickness (CSS px) the nib draws when moving in direction (dx, dy), screen coordinates. */
+export function nibThickness(dx: number, dy: number, scale = 1): number {
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-9) return HAIRLINE_WIDTH * scale;
+  const [hx, hy] = nibHalf(scale);
+  // |cross(direction, nib)| = nib width · |sin(angle between them)|
+  const across = Math.abs(dx * hy - dy * hx) * 2 / len;
+  return Math.max(HAIRLINE_WIDTH * scale, across);
+}
+
+/**
+ * The area the nib sweeps between consecutive points of a path: one quad per
+ * step, all wound the same way so that filling them together (nonzero) never
+ * leaves a hole where the stroke turns back over itself.
+ */
+export function nibQuads(path: Stroke, scale = 1): InkPoint[][] {
+  const [hx, hy] = nibHalf(scale);
+  return quadsFor(path, hx, hy);
+}
+
+function quadsFor(path: Stroke, NIB_DX: number, NIB_DY: number): InkPoint[][] {
+  const quads: InkPoint[][] = [];
+  for (let i = 0; i + 1 < path.length; i++) {
+    const [x0, y0] = path[i], [x1, y1] = path[i + 1];
+    const q: InkPoint[] = [[x0 + NIB_DX, y0 + NIB_DY], [x1 + NIB_DX, y1 + NIB_DY], [x1 - NIB_DX, y1 - NIB_DY], [x0 - NIB_DX, y0 - NIB_DY]];
+    let area = 0;
+    for (let j = 0; j < 4; j++) { const p = q[j], r = q[(j + 1) % 4]; area += p[0] * r[1] - r[0] * p[1]; }
+    quads.push(area < 0 ? q.reverse() : q);
+  }
+  return quads;
+}
+
+/** Points along the drawn curve, about every `step` px. */
+function sampleSegments(segs: Bezier[], step = 0.5): InkPoint[] {
+  const out: InkPoint[] = [];
+  for (const g of segs) {
+    const len = Math.hypot(g.c1[0] - g.p0[0], g.c1[1] - g.p0[1]) + Math.hypot(g.c2[0] - g.c1[0], g.c2[1] - g.c1[1]) + Math.hypot(g.p1[0] - g.c2[0], g.p1[1] - g.c2[1]);
+    const n = Math.max(1, Math.ceil(len / step));
+    for (let k = 0; k < n; k++) {
+      const t = k / n, u = 1 - t;
+      out.push([
+        u * u * u * g.p0[0] + 3 * u * u * t * g.c1[0] + 3 * u * t * t * g.c2[0] + t * t * t * g.p1[0],
+        u * u * u * g.p0[1] + 3 * u * u * t * g.c1[1] + 3 * u * t * t * g.c2[1] + t * t * t * g.p1[1],
+      ]);
+    }
+  }
+  if (segs.length) out.push(segs[segs.length - 1].p1);
+  return out;
+}
+
+/**
+ * A drawn signature as vector geometry, so it can be drawn at any size (on
+ * the page, in the PDF) without pixels. Units: the signature box's width is 1,
+ * y grows downwards from its top edge (its height is the pad's height / width).
+ */
+export interface SignatureVector {
+  /** The smoothed strokes, sampled along the curve (a single point is a tap). */
+  paths: InkPoint[][];
+  /** Half of the nib, as a vector. */
+  nib: InkPoint;
+  /** Hairline width. */
+  hairline: number;
+}
+
+const round4 = (v: number): number => Math.round(v * 1e4) / 1e4;
+
+/** Vector geometry of strokes drawn on a padW × padH pad (see SignatureVector). */
+export function signatureVector(strokes: Stroke[], padW: number): SignatureVector {
+  const k = 1 / padW, scale = penScaleFor(padW);
+  const [hx, hy] = nibHalf(scale);
+  return {
+    paths: strokes.filter((st) => st.length > 0).map((st) =>
+      (st.length === 1 ? st : sampleSegments(strokeCurve(st), 1)).map(([x, y]) => [round4(x * k), round4(y * k)] as InkPoint)),
+    nib: [hx * k, hy * k],
+    hairline: HAIRLINE_WIDTH * scale * k,
+  };
+}
+
+/** Draw sampled paths with a nib (half-vector `nib`) and a hairline, in the context's current units. */
+function drawNibPaths(ctx: CanvasRenderingContext2D, paths: InkPoint[][], nib: InkPoint, hairline: number): void {
+  const [hx, hy] = nib;
   ctx.save();
   ctx.strokeStyle = INK_COLOR;
   ctx.fillStyle = INK_COLOR;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  for (const pts of strokes) {
-    if (pts.length === 0) continue;
-    if (pts.length === 1) {
-      // A tap (the dot of an i): a round dot, not nothing.
+  for (const path of paths) {
+    if (path.length === 0) continue;
+    if (path.length === 1) {
+      // A tap (the dot of an i): the short slanted mark a flat nib leaves.
+      const [x, y] = path[0];
+      ctx.lineWidth = hairline * 1.5;
       ctx.beginPath();
-      ctx.arc(pts[0][0], pts[0][1], PEN_MAX_WIDTH / 2, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(x - hx, y - hy);
+      ctx.lineTo(x + hx, y + hy);
+      ctx.stroke();
       continue;
     }
-    const widths = penWidths(pts);
-    catmullRomSegments(pts).forEach((s, i) => {
-      ctx.lineWidth = (widths[i] + widths[i + 1]) / 2;
-      ctx.beginPath();
-      ctx.moveTo(s.p0[0], s.p0[1]);
-      ctx.bezierCurveTo(s.c1[0], s.c1[1], s.c2[0], s.c2[1], s.p1[0], s.p1[1]);
-      ctx.stroke();
-    });
+    // The swept nib, filled as one shape (no seams between steps)...
+    ctx.beginPath();
+    for (const q of quadsFor(path, hx, hy)) {
+      ctx.moveTo(q[0][0], q[0][1]);
+      for (let j = 1; j < 4; j++) ctx.lineTo(q[j][0], q[j][1]);
+      ctx.closePath();
+    }
+    ctx.fill("nonzero");
+    // ...and the hairline along the middle, so strokes along the nib stay visible.
+    ctx.lineWidth = hairline;
+    ctx.beginPath();
+    ctx.moveTo(path[0][0], path[0][1]);
+    for (let i = 1; i < path.length; i++) ctx.lineTo(path[i][0], path[i][1]);
+    ctx.stroke();
   }
   ctx.restore();
+}
+
+/** Draw a vector signature in the box whose top-left corner is (x, y) and width `width` (context units). */
+export function drawSignatureVector(ctx: CanvasRenderingContext2D, v: SignatureVector, x: number, y: number, width: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(width, width);
+  drawNibPaths(ctx, v.paths, v.nib, v.hairline);
+  ctx.restore();
+}
+
+/**
+ * Draw strokes (pad CSS px) with the broad nib on `ctx`, whose transform maps
+ * CSS px to its pixels; `penScale` sizes the pen for the pad (penScaleFor).
+ */
+export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: Stroke[], penScale = 1): void {
+  const paths = strokes.filter((st) => st.length > 0).map((st) => (st.length === 1 ? st : sampleSegments(strokeCurve(st))));
+  drawNibPaths(ctx, paths, nibHalf(penScale), HAIRLINE_WIDTH * penScale);
 }

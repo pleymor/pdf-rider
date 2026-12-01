@@ -14,6 +14,8 @@ import {
   type TextAnnotation,
   type ToolKind,
 } from "./models";
+import { lockedResize } from "./locked-resize";
+import { drawSignatureVector, type SignatureVector } from "./signature-ink";
 
 /** Selection outline and handles: the C crimson (drawn on the white page in both themes). */
 const SELECTION_COLOR = "#b3133d";
@@ -304,9 +306,10 @@ export class CanvasOverlay {
   }
 
   private handlesFor(ann: Annotation): ResizeHandle[] {
-    return ann.kind === "text"
-      ? ["w", "e"]
-      : ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+    if (ann.kind === "text") return ["w", "e"];
+    // A signature keeps its proportions: corners only.
+    if (ann.kind === "signature") return ["nw", "ne", "se", "sw"];
+    return ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
   }
 
   private hitHandle(cx: number, cy: number, ann: Annotation): ResizeHandle | null {
@@ -374,6 +377,12 @@ export class CanvasOverlay {
       : this.resizeHandle!;
     const [mx, my] = this.toPdf(mouseX, mouseY);
     const M   = MIN_SIZE_PT;
+
+    if (ann.kind === "signature" && (h === "nw" || h === "ne" || h === "se" || h === "sw")) {
+      const orig = { x: this.dragOrigX, y: this.dragOrigY, width: this.dragOrigW, height: this.dragOrigH };
+      Object.assign(ann, lockedResize(orig, h, this.resizeAnchorX, this.resizeAnchorY, mx, my, M));
+      return;
+    }
 
     if (h === "e" || h === "ne" || h === "se") {
       ann.width = Math.max(M, mx - this.resizeAnchorX);
@@ -523,6 +532,15 @@ export class CanvasOverlay {
       const rotRad = (this.viewportRotation * Math.PI) / 180;
       const w = ann.width * scale;
       const h = ann.height * scale;
+      if (ann.vector) {
+        // Vector signature: paths, sharp at any zoom.
+        this.ctx.save();
+        this.ctx.translate(x, y);
+        if (rotRad !== 0) this.ctx.rotate(rotRad);
+        drawSignatureVector(this.ctx, ann.vector, 0, 0, w);
+        this.ctx.restore();
+        return;
+      }
       const img = new Image();
       img.onload = () => {
         this.ctx.save();
@@ -980,12 +998,13 @@ export class CanvasOverlay {
   }
 
   /** Place a signature image centred on the given canvas coordinates. */
-  placeSignature(canvasX: number, canvasY: number, imageData: string, widthPt: number, heightPt: number): SignatureAnnotation {
+  placeSignature(canvasX: number, canvasY: number, imageData: string, widthPt: number, heightPt: number, vector?: SignatureVector): SignatureAnnotation {
     const [pdfX, pdfY] = this.toPdf(canvasX, canvasY);
     const ann: SignatureAnnotation = {
       kind: "signature", page: this.currentPage,
       x: pdfX - widthPt / 2, y: pdfY - heightPt / 2,
       width: widthPt, height: heightPt, imageData,
+      ...(vector ? { vector } : {}),
     };
     this.committed.push(ann);
     this.redrawCommitted();

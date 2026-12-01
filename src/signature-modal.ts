@@ -1,17 +1,22 @@
 import { SignatureStore } from "./signature-store";
-import { addPoint, drawStrokes, eventPoints, INK_COLOR, PEN_MIN_WIDTH, PEN_MAX_WIDTH, type Stroke } from "./signature-ink";
+import { addPoint, drawStrokes, eventPoints, penScaleFor, signatureVector, type SignatureVector, type Stroke } from "./signature-ink";
 import { Sheet } from "./sheet";
 import { ICON_C_PLUS, ICON_C_CLOSE } from "./icons";
 import { RIDER_EN } from "./i18n-rider";
 import type { Translations } from "./i18n";
 
-/** base64 PNG (no data: prefix) and its pixel size. */
-type SignatureReadyHandler = (imageData: string, width: number, height: number) => void;
+/** base64 PNG (no data: prefix), its pixel size and, for a drawn signature, its vector geometry. */
+type SignatureReadyHandler = (imageData: string, width: number, height: number, vector?: SignatureVector) => void;
 
 /** The exported signature PNG has this many pixels per pad CSS px (sharp in print and at high zoom). */
 const EXPORT_SCALE = 3;
 /** Pad size (px) of the strokes saved by versions before saved signatures existed. */
 const LEGACY_PAD = { w: 480, h: 200 };
+/** Sign sheet width (CSS px): opens wide for a bigger pad, resizable from its left edge. */
+const SHEET_DEFAULT_W = 760;
+const SHEET_MIN_W = 460;
+const SHEET_STEP = 40;
+const SHEET_W_KEY = "pdf-rider-sign-sheet-width";
 
 // ── SignatureModal ────────────────────────────────────────────────────────────
 
@@ -32,6 +37,7 @@ export class SignatureModal {
   private padImage: HTMLImageElement | null = null;
   /** The selected saved signature's stored PNG, emitted as is. */
   private selectedSavedDataUrl: string | null = null;
+  private selectedSavedVector: SignatureVector | undefined;
   /** Pad size in CSS px and the device pixel ratio its canvas is sized for. */
   private padW = 0;
   private padH = 0;
@@ -56,6 +62,7 @@ export class SignatureModal {
 
     this.migrateOldStrokes();
     this.initDrawing();
+    this.initResize();
     // Keep the canvas at the pad's on-screen size × devicePixelRatio (window
     // resized, moved to another screen, zoom), redrawing what is on it.
     if (typeof ResizeObserver !== "undefined") {
@@ -70,15 +77,15 @@ export class SignatureModal {
     if (!oldStrokes || oldStrokes.length === 0) return;
 
     // Those strokes were captured in a 480 × 200 px pad.
-    this.store.add(this.exportStrokes(oldStrokes, LEGACY_PAD.w, LEGACY_PAD.h).toDataURL("image/png"));
+    this.store.add(this.exportStrokes(oldStrokes, LEGACY_PAD.w, LEGACY_PAD.h).toDataURL("image/png"), signatureVector(oldStrokes, LEGACY_PAD.w));
   }
 
   onSignatureReady(handler: SignatureReadyHandler): void {
     this.handlers.push(handler);
   }
 
-  private emit(imageData: string, width: number, height: number): void {
-    this.handlers.forEach((h) => h(imageData, width, height));
+  private emit(imageData: string, width: number, height: number, vector?: SignatureVector): void {
+    this.handlers.forEach((h) => h(imageData, width, height, vector));
   }
 
   open(): void {
@@ -87,6 +94,7 @@ export class SignatureModal {
     this.hasContent = false;
     this.selectedSavedId = null;
     this.selectedSavedDataUrl = null;
+    this.selectedSavedVector = undefined;
     this.saveCheck.checked = true;
     this.renderSavedList();
     this.sheet.open(this.canvas);
@@ -103,6 +111,11 @@ export class SignatureModal {
     const dpr = window.devicePixelRatio || 1;
     const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
     if (w === this.padW && h === this.padH && dpr === this.dpr && this.canvas.width === bw && this.canvas.height === bh) return;
+    // The pad keeps its proportions: a signature on it is scaled with it.
+    if (this.padW && this.padH && (w !== this.padW || h !== this.padH)) {
+      const sx = w / this.padW, sy = h / this.padH;
+      this.strokes = this.strokes.map((st) => st.map(([x, y]) => [x * sx, y * sy] as [number, number]));
+    }
     this.padW = w; this.padH = h; this.dpr = dpr;
     this.canvas.width = bw;
     this.canvas.height = bh;
@@ -116,7 +129,7 @@ export class SignatureModal {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(this.canvas.width / (this.padW || 1), 0, 0, this.canvas.height / (this.padH || 1), 0, 0);
     if (this.padImage) this.drawFitted(ctx, this.padImage, this.padW, this.padH);
-    else drawStrokes(ctx, this.strokes);
+    else drawStrokes(ctx, this.strokes, penScaleFor(this.padW));
   }
 
   /** Draw `img` centred in a w × h box, never upscaled. */
@@ -132,7 +145,7 @@ export class SignatureModal {
     c.height = Math.round(h * EXPORT_SCALE);
     const ctx = c.getContext("2d")!;
     ctx.setTransform(c.width / w, 0, 0, c.height / h, 0, 0);
-    drawStrokes(ctx, strokes);
+    drawStrokes(ctx, strokes, penScaleFor(w));
     return c;
   }
 
@@ -153,6 +166,7 @@ export class SignatureModal {
     this.hasContent = false;
     this.selectedSavedId = null;
     this.selectedSavedDataUrl = null;
+    this.selectedSavedVector = undefined;
     this.redraw();
     this.updateSelectedCard();
   }
@@ -194,7 +208,7 @@ export class SignatureModal {
       delBtn.innerHTML = ICON_C_CLOSE;
       card.appendChild(delBtn);
 
-      card.addEventListener("click", () => this.onSavedCardClick(sig.id, sig.imageDataUrl));
+      card.addEventListener("click", () => this.onSavedCardClick(sig.id, sig.imageDataUrl, sig.vector));
       delBtn.addEventListener("click", (e) => this.onDeleteSavedClick(sig.id, e));
 
       this.savedListEl.appendChild(card);
@@ -214,7 +228,7 @@ export class SignatureModal {
     this.updateSelectedCard();
   }
 
-  private onSavedCardClick(id: string, imageDataUrl: string): void {
+  private onSavedCardClick(id: string, imageDataUrl: string, vector?: SignatureVector): void {
     this.selectedSavedId = id;
     this.strokes = [];
     // Nothing to place until this image has loaded (its size sets the stamp's)
@@ -232,6 +246,7 @@ export class SignatureModal {
       this.redraw();
     };
     this.selectedSavedDataUrl = imageDataUrl;
+    this.selectedSavedVector = vector;
     img.src = imageDataUrl;
   }
 
@@ -256,25 +271,71 @@ export class SignatureModal {
 
   // ── Drawing ──────────────────────────────────────────────────────────────
 
-  /** Add every sample `e` carries (coalesced ones included) to the current stroke, drawing the new bits. */
+  /** Add every sample `e` carries (coalesced ones included) to the current stroke and redraw with the pen. */
   private capture(e: PointerEvent): void {
     const stroke = this.strokes[this.strokes.length - 1];
     if (!stroke) return;
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.strokeStyle = INK_COLOR;
-    ctx.lineWidth = (PEN_MIN_WIDTH + PEN_MAX_WIDTH) / 2;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    const last = stroke[stroke.length - 1];
-    ctx.moveTo(last[0], last[1]);
     let added = false;
-    for (const p of eventPoints(e, this.canvas.getBoundingClientRect())) {
-      if (addPoint(stroke, p)) { ctx.lineTo(p[0], p[1]); added = true; }
+    for (const p of eventPoints(e, this.canvas.getBoundingClientRect())) added = addPoint(stroke, p) || added;
+    // Same rendering while drawing as after: no pixel steps, no jump on release.
+    if (added) this.redraw();
+  }
+
+  // ── Sheet width ──────────────────────────────────────────────────────────
+
+  private sheetMaxW(): number {
+    return Math.max(SHEET_MIN_W, window.innerWidth - 160);
+  }
+
+  /** Set the Sign sheet's width (clamped), optionally remembering it for next time. */
+  private setSheetWidth(w: number, remember: boolean): void {
+    const width = Math.round(Math.min(Math.max(w, SHEET_MIN_W), this.sheetMaxW()));
+    this.backdrop.style.setProperty("--sig-sheet-w", `${width}px`);
+    const handle = document.getElementById("sig-resize");
+    handle?.setAttribute("aria-valuenow", String(width));
+    handle?.setAttribute("aria-valuemax", String(this.sheetMaxW()));
+    if (remember) {
+      try { localStorage.setItem(SHEET_W_KEY, String(width)); } catch { /* storage unavailable: width not kept */ }
     }
-    if (added) ctx.stroke();
-    ctx.restore();
+  }
+
+  /** The left edge of the Sign sheet resizes it: drag it, or focus it and use ← / →. */
+  private initResize(): void {
+    let saved = SHEET_DEFAULT_W;
+    try { saved = Number(localStorage.getItem(SHEET_W_KEY)) || SHEET_DEFAULT_W; } catch { /* default width */ }
+    const handle = document.getElementById("sig-resize");
+    handle?.setAttribute("aria-valuemin", String(SHEET_MIN_W));
+    this.setSheetWidth(saved, false);
+    if (!handle) return;
+
+    let startX = 0, startW = 0, dragging = false;
+    handle.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      dragging = true;
+      startX = e.clientX;
+      startW = this.backdrop.getBoundingClientRect().width;
+      handle.classList.add("dragging");
+      try { handle.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+    });
+    handle.addEventListener("pointermove", (e) => {
+      // The sheet is on the right: dragging its left edge leftwards widens it.
+      if (dragging) this.setSheetWidth(startW + (startX - e.clientX), false);
+    });
+    const stop = (): void => {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove("dragging");
+      this.setSheetWidth(this.backdrop.getBoundingClientRect().width, true);
+    };
+    handle.addEventListener("pointerup", stop);
+    handle.addEventListener("pointercancel", stop);
+    handle.addEventListener("keydown", (e) => {
+      const w = this.backdrop.getBoundingClientRect().width;
+      if (e.key === "ArrowLeft") this.setSheetWidth(w + SHEET_STEP, true);
+      else if (e.key === "ArrowRight") this.setSheetWidth(w - SHEET_STEP, true);
+      else return;
+      e.preventDefault();
+    });
   }
 
   private initDrawing(): void {
@@ -287,6 +348,7 @@ export class SignatureModal {
       if (this.selectedSavedId || this.padImage) {
         this.selectedSavedId = null;
         this.selectedSavedDataUrl = null;
+        this.selectedSavedVector = undefined;
         this.padImage = null;
         this.updateSelectedCard();
         this.redraw();
@@ -309,8 +371,6 @@ export class SignatureModal {
       if (!this.isDrawing) return;
       if (e.type === "pointerup") this.capture(e);
       this.isDrawing = false;
-      // Redraw with the pen: the curve goes through every captured point.
-      this.redraw();
     };
     this.canvas.addEventListener("pointerup", stopDrawing);
     this.canvas.addEventListener("pointercancel", stopDrawing);
@@ -331,10 +391,13 @@ export class SignatureModal {
       if (!this.hasContent) return;
 
       let dataUrl: string, width: number, height: number;
+      let vector: SignatureVector | undefined;
       if (this.selectedSavedId && this.selectedSavedDataUrl && this.padImage) {
-        // A saved signature goes on the page exactly as it was saved.
+        // A saved signature goes on the page exactly as it was saved (as
+        // vectors when it was drawn by a version that keeps them).
         dataUrl = this.selectedSavedDataUrl;
         width = this.padImage.naturalWidth; height = this.padImage.naturalHeight;
+        vector = this.selectedSavedVector;
       } else {
         // Drawn strokes (or an image file) rendered at EXPORT_SCALE, not the
         // screen-sized pad, so the stamp stays sharp at any zoom and DPI.
@@ -348,6 +411,8 @@ export class SignatureModal {
           this.drawFitted(octx, this.padImage, this.padW, this.padH);
         } else {
           out = this.exportStrokes(this.strokes, this.padW, this.padH);
+          // Drawn strokes also go as vectors: sharp at any size on the page and in the PDF.
+          vector = signatureVector(this.strokes, this.padW);
         }
         dataUrl = out.toDataURL("image/png");
         width = out.width; height = out.height;
@@ -359,11 +424,11 @@ export class SignatureModal {
         this.store.touch(this.selectedSavedId);
       } else if (this.saveCheck.checked) {
         // New signature (drawn or image), kept for next time unless unticked
-        this.store.add(dataUrl);
+        this.store.add(dataUrl, vector);
       }
 
       this.close();
-      this.emit(b64, width, height);
+      this.emit(b64, width, height, vector);
     });
 
     document

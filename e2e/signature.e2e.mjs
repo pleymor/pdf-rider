@@ -28,7 +28,16 @@ mkdirSync(out, { recursive: true });
 
 /** Tolerances, in pad CSS px. */
 const MAX_MISS = 1.5;   // every point of the input path has ink this close
-const MAX_STRAY = 3.5;  // no ink farther than this from the path (pen half-width 2 + 1.5)
+// No ink farther than this from the path: half the nib (it scales with the
+// pad, see PEN_REFERENCE_PAD_WIDTH in src/signature-ink.ts) + 1.5 px.
+let MAX_STRAY = 3.5;
+const strayFor = (padW) => (4.6 * (padW / 410)) / 2 + 1.5;
+/**
+ * Grey edge pixels per solid ink pixel allowed at 2304 dpi. Calibrated on the
+ * four shapes: the vector stamp measures 0.03-0.04, the same strokes stamped
+ * as a 3x PNG 0.07-0.11 (blurred by the enlargement).
+ */
+const MAX_SOFTNESS = 0.055;
 
 // ── Shapes (pad CSS px, origin = shape centre) ───────────────────────────────
 
@@ -65,7 +74,7 @@ await server.listen();
 const base = server.resolvedUrls.local[0];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
-const ctx = await browser.newContext({ viewport: { width: 900, height: 700 }, deviceScaleFactor: dpr });
+const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: dpr });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => console.error("page error:", e.message));
 await page.route("**/__stamp/**", (route) => {
@@ -97,7 +106,9 @@ async function overlay(dataUrl, path, padW, padH) {
 }
 
 const results = [];
-const fail = (r) => r.miss > MAX_MISS || r.stray > MAX_STRAY;
+// A check may carry a looser miss tolerance when one rendered pixel is wider
+// than MAX_MISS pad px (a small stamp rendered at screen resolution).
+const fail = (r) => r.miss > (r.missTol ?? MAX_MISS) || r.stray > MAX_STRAY;
 const fmt = (r) => `miss ${r.miss.toFixed(2)} px, stray ${r.stray.toFixed(2)} px${fail(r) ? "  ✗" : "  ✓"}`;
 
 if (stage === "draw") {
@@ -107,6 +118,7 @@ if (stage === "draw") {
     await page.evaluate(() => { window.sigHarness.placed = null; window.sigHarness.open(); });
     const pad = await page.evaluate(() => window.sigHarness.padRect());
     padSize = { w: pad.w, h: pad.h };
+    MAX_STRAY = strayFor(pad.w);
     const cx = pad.w / 2, cy = pad.h / 2 - 10;
     const path = shape.map(([x, y]) => [x + cx, y + cy]);
 
@@ -127,7 +139,9 @@ if (stage === "draw") {
     savePng(`${name}-placed-overlay.png`, await overlay(`data:image/png;base64,${b64}`, path, pad.w, pad.h));
 
     const size = await page.evaluate(([w, h]) => window.sigHarness.stampSize(w, h), [placed.w, placed.h]);
-    stamps.push({ name, png: `${name}-placed.png`, pdf: `${name}-stamped.pdf`, x: 40, y: 40, ...size });
+    const vector = await page.evaluate(() => window.sigHarness.placedVector);
+    if (!vector) throw new Error(`${name}: a drawn signature must be placed with its vector geometry`);
+    stamps.push({ name, png: `${name}-placed.png`, pdf: `${name}-stamped.pdf`, x: 40, y: 40, ...size, vector });
 
     results.push({ name, surface: "pad", ...onPad });
     results.push({ name, surface: "placed PNG", ...placed });
@@ -135,6 +149,65 @@ if (stage === "draw") {
     console.log(`${"".padEnd(13)} placed PNG ${placed.w}×${placed.h}: ${fmt(placed)}`);
   }
   writeFileSync(join(out, "stamp.json"), JSON.stringify({ pad: padSize, stamps }, null, 2));
+
+  // Whole-pixel input: a mouse reports integer CSS px (at 100 % scaling), so a
+  // slow, gentle stroke arrives as a pixel staircase. The pad must draw the
+  // hand's smooth curve, not the steps: its total turning stays close to the
+  // ideal wave's, and its ink stays on the path.
+  {
+    await page.evaluate(() => { window.sigHarness.placed = null; window.sigHarness.open(); });
+    const pad = await page.evaluate(() => window.sigHarness.padRect());
+    const ox = Math.round(pad.x), oy = Math.round(pad.y);
+    const ideal = Array.from({ length: 90 }, (_, i) => { const x = i * 1.7; return [x + 120 + (pad.x - ox), 18 * Math.sin(x / 30) + 0.1 * x + 80 + (pad.y - oy)]; });
+    const steps = ideal.map(([x, y]) => [Math.round(ox + x), Math.round(oy + y)]);
+    await page.mouse.move(...steps[0]);
+    await page.mouse.down();
+    for (const p of steps.slice(1)) await page.mouse.move(...p);
+    await page.mouse.up();
+    await page.waitForTimeout(50);
+    const drawn = await page.evaluate(() => window.sigHarness.lastStrokeTurning());
+    const smooth = await page.evaluate((p) => window.sigHarness.turning(p), ideal);
+    const r = { name: "pixel-steps", surface: "pad", ...(await page.evaluate((p) => window.sigHarness.measurePad(p), ideal)), turning: drawn, idealTurning: smooth };
+    savePng(`pixel-steps-pad.png`, await overlay(await page.evaluate(() => window.sigHarness.padPng()), ideal, pad.w, pad.h));
+    if (drawn > smooth * 1.6) r.stray = Math.max(r.stray, 99);
+    results.push(r);
+    console.log(`${"pixel steps".padEnd(13)} pad: turning ${drawn.toFixed(2)} rad (ideal ${smooth.toFixed(2)}, max ${(smooth * 1.6).toFixed(2)}), ${fmt(r)}`);
+  }
+
+  // The Sign sheet opens wide and resizes from its left edge; a signature on
+  // the pad is scaled with it, and the width is remembered.
+  {
+    await page.evaluate(() => { localStorage.removeItem("pdf-rider-sign-sheet-width"); window.sigHarness.open(); });
+    const before = await page.evaluate(() => window.sigHarness.padRect());
+    const path = SHAPES["tight-loop"].map(([x, y]) => [x + before.w / 2, y + before.h / 2 - 10]);
+    await page.mouse.move(before.x + path[0][0], before.y + path[0][1]);
+    await page.mouse.down();
+    for (const [x, y] of path.slice(1)) await page.mouse.move(before.x + x, before.y + y);
+    await page.mouse.up();
+    const h = await page.locator("#sig-resize").boundingBox();
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(h.x + h.width / 2 + 200, h.y + h.height / 2, { steps: 5 }); // drag right: narrower
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    const after = await page.evaluate(() => window.sigHarness.padRect());
+    const k = after.w / before.w;
+    const scaled = path.map(([x, y]) => [x * k, y * (after.h / before.h)]);
+    const m = await page.evaluate((p) => window.sigHarness.measurePad(p), scaled);
+    const remembered = await page.evaluate(() => Number(localStorage.getItem("pdf-rider-sign-sheet-width")));
+    const sheetW = await page.evaluate(() => document.getElementById("signature-modal").getBoundingClientRect().width);
+    const tol = MAX_STRAY; MAX_STRAY = strayFor(after.w);
+    const ok = before.w > after.w + 150 && Math.abs(remembered - sheetW) < 1 && Math.abs(after.w / after.h - before.w / before.h) < 0.02;
+    const r = { name: "resize", surface: "pad", ...m, stray: ok ? m.stray : 99, before: [before.w, before.h], after: [after.w, after.h], remembered };
+    results.push(r);
+    console.log(`${"resize".padEnd(13)} pad ${before.w.toFixed(0)}×${before.h.toFixed(0)} → ${after.w.toFixed(0)}×${after.h.toFixed(0)}, width kept ${remembered}: ${fmt(r)}`);
+    MAX_STRAY = tol;
+    // Back to the default width for the checks that follow.
+    await page.evaluate(() => localStorage.removeItem("pdf-rider-sign-sheet-width"));
+    await page.focus("#sig-resize");
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft"); // 560 + 5 × 40 = 760
+    await page.evaluate(() => localStorage.removeItem("pdf-rider-sign-sheet-width"));
+  }
 
   // Reopening the sheet after placing a signature starts from an empty pad.
   {
@@ -195,17 +268,23 @@ if (stage === "draw") {
   }
 } else {
   const { pad, stamps } = JSON.parse(readFileSync(join(out, "stamp.json"), "utf8"));
+  MAX_STRAY = strayFor(pad.w);
   await page.evaluate(() => window.sigHarness.padRect());
   for (const s of stamps) {
     if (!existsSync(join(out, s.pdf))) throw new Error(`missing ${s.pdf}: run the Rust stamp step first`);
     const path = SHAPES[s.name].map(([x, y]) => [x + pad.w / 2, y + pad.h / 2 - 10]);
-    for (const pxPerPt of [2, 8]) {
+    for (const pxPerPt of [2, 8, 32]) {
       const r = await page.evaluate(({ url, box, path, pxPerPt }) => window.sigHarness.measureStamp(url, box, path, pxPerPt),
         { url: `/__stamp/${s.pdf}`, box: s, path, pxPerPt });
       savePng(`${s.name}-stamped-x${pxPerPt}.png`, r.png);
       delete r.png;
-      results.push({ name: s.name, surface: `stamped PDF ${pxPerPt * 72} dpi`, box: [s.width, s.height], ...r });
-      console.log(`${s.name.padEnd(13)} stamped ${s.width.toFixed(0)}×${s.height.toFixed(0)} pt @${pxPerPt * 72} dpi: ${fmt(r)}`);
+      // One rendered pixel, in pad CSS px: the finest the measure can resolve.
+      const renderPx = 1 / (pxPerPt * (s.width / pad.w));
+      results.push({ name: s.name, surface: `stamped PDF ${pxPerPt * 72} dpi`, box: [s.width, s.height], ...r, missTol: Math.max(MAX_MISS, renderPx) });
+      // Zoomed in (2304 dpi), a vector signature keeps crisp edges.
+      if (pxPerPt === 32 && r.softness > MAX_SOFTNESS) results[results.length - 1].stray = 99;
+      const last = results[results.length - 1];
+      console.log(`${s.name.padEnd(13)} stamped ${s.width.toFixed(0)}×${s.height.toFixed(0)} pt @${pxPerPt * 72} dpi (miss ≤ ${last.missTol.toFixed(2)}): ${fmt(last)}, edge softness ${r.softness.toFixed(3)}`);
     }
   }
 }

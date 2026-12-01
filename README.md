@@ -43,7 +43,8 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 ### Annotate
 - **Text annotations** with full typography controls: bold, italic, underline, size, color (presets or any colour), alignment
 - **Shape annotations** — rectangles and circles with stroke color
-- **Freehand signature** — draw directly or insert a signature image, and keep it for next time (or not)
+- **Freehand signature** — draw with a calligraphy nib on a large, resizable pad (or insert a signature image), keep it for next time (or not); drawn signatures are placed as vectors, sharp at any size
+- **Flatten annotations** — save a copy where annotations and filled form fields are burned into the pages and can no longer be edited
 - **Layer management** — bring to front / send to back
 - Annotations are saved as PDF metadata and **fully re-editable** on reopen
 
@@ -154,7 +155,7 @@ pdf-rider/
 │   ├── sheet.ts                # Side sheet (focus trap, Esc) used by the tools
 │   ├── shortcuts.ts            # Keyboard shortcuts
 │   ├── compress-modal.ts       # Compress sheet (likewise *-modal.ts for each tool)
-│   ├── signature-ink.ts        # Signature pad strokes: point capture and pen rendering
+│   ├── signature-ink.ts        # Signature strokes: capture, smoothing, calligraphy nib, vector geometry
 │   ├── i18n.ts                 # 20-language translation table
 │   ├── i18n-rider*.ts          # Strings added by the redesign, in the 20 languages
 │   └── styles/app.css          # All styles

@@ -10,7 +10,7 @@ import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from ".
 import { CompressModal } from "./compress-modal";
 import { PrintModal } from "./print-modal";
 import { SignatureModal } from "./signature-modal";
-import { signatureStampSize } from "./signature-ink";
+import { signatureStampSize, type SignatureVector } from "./signature-ink";
 import { SignatureStore } from "./signature-store";
 import { SettingsModal } from "./settings";
 import { ThemeController, SYSTEM_DARK_QUERY } from "./theme";
@@ -38,6 +38,7 @@ import {
   openPdfDialog,
   savePdfDialog,
   saveAnnotatedPdf,
+  flattenPdf,
   stripAnnotationStreams,
   compressPdf,
   readAnnotations,
@@ -86,6 +87,8 @@ let fitMode: "none" | "fit-width" | "fit-height" = "none";
 let pendingSignature: string | null = null;
 /** Size the pending signature goes on the page at, in PDF points (keeps the image's proportions). */
 let pendingSignatureSize = signatureStampSize(0, 0);
+/** The pending signature's vector geometry, when it was drawn. */
+let pendingSignatureVector: SignatureVector | undefined;
 let editingTextAnn:  TextAnnotation | null = null;
 let editingShapeAnn: RectAnnotation | CircleAnnotation | null = null;
 
@@ -543,6 +546,33 @@ async function saveFile(forceDialog: boolean): Promise<void> {
   }
 }
 
+/**
+ * Save a flattened copy: annotations and filled form fields burned into the
+ * pages, no longer editable. Always a new file ("name - flattened.pdf" by
+ * default); the open document keeps its editable annotations.
+ */
+async function flattenFile(): Promise<void> {
+  if (!filePath) return;
+  const t = tr();
+  const suffix = t.flattenSuffix ?? "flattened";
+  const suggested = filePath.replace(/\.pdf$/i, "") + ` - ${suffix}.pdf`;
+  const target = await savePdfDialog(suggested);
+  if (!target) return;
+  try {
+    const fv: FormFieldValue[] = [...formValues.entries()].map(([name, value]) => ({ name, value }));
+    await flattenPdf(displayFilePath ?? filePath, target, store.getAll(), viewer.rotation, fv);
+    showToast(splitPath(target)[0], false, {
+      lead: t.flattenDone ?? "Flattened copy saved.",
+      action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void runOrReport(() => showInFolder(target), msg => showToast(msg, true)) },
+    });
+  } catch (err: unknown) {
+    const msg = errorText(err);
+    showToast(msg.includes("FLATTEN_UNSAFE") ? (t.flattenUnsafe ?? msg) : msg, true, {
+      lead: t.flattenFailed ?? "Could not flatten the PDF.",
+    });
+  }
+}
+
 // ── Compress handler ──────────────────────────────────────────────────────────
 
 compressModal.onConfirm(async (level) => {
@@ -727,6 +757,10 @@ toolbar.on(async (e) => {
 
     case "save-as":
       await saveFile(true);
+      break;
+
+    case "flatten":
+      await flattenFile();
       break;
 
     case "compress":
@@ -1048,8 +1082,9 @@ document.addEventListener("mousemove", (e: MouseEvent) => {
   sigPreview.style.top  = `${e.clientY}px`;
 });
 
-sigModal.onSignatureReady((imageData: string, width: number, height: number) => {
+sigModal.onSignatureReady((imageData: string, width: number, height: number, vector?: SignatureVector) => {
   pendingSignature = imageData;
+  pendingSignatureVector = vector;
   pendingSignatureSize = signatureStampSize(width, height);
   showSigPreview(imageData);
   document.getElementById("viewer-scroll")!.style.cursor = "none";
@@ -1071,7 +1106,7 @@ document.getElementById("viewer-scroll")!.addEventListener("click", (e: MouseEve
   const y = e.clientY - rect.top;
 
   history.push(store.getAll());
-  const ann = pv.overlay.placeSignature(x, y, pendingSignature, pendingSignatureSize.width, pendingSignatureSize.height);
+  const ann = pv.overlay.placeSignature(x, y, pendingSignature, pendingSignatureSize.width, pendingSignatureSize.height, pendingSignatureVector);
   store.add(ann);
   setDirty(true);
 

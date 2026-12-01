@@ -7,7 +7,7 @@ import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { SignatureModal } from "../src/signature-modal";
 import { SignatureStore } from "../src/signature-store";
-import { signatureStampSize } from "../src/signature-ink";
+import { signatureStampSize, strokeCurve } from "../src/signature-ink";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -89,6 +89,23 @@ function measure(r: Raster, k: number, ky: number, ox: number, oy: number, path:
   return { miss, missAt, stray, strayAt, inkPixels: ink.length };
 }
 
+function turning(pts: Pt[]): number {
+  let sum = 0, prev: number | null = null;
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1];
+    if (Math.hypot(dx, dy) < 1e-6) continue;
+    const a = Math.atan2(dy, dx);
+    if (prev !== null) {
+      let d = a - prev;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      sum += Math.abs(d);
+    }
+    prev = a;
+  }
+  return sum;
+}
+
 function rasterOf(canvas: HTMLCanvasElement): Raster {
   const d = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
   return { w: d.width, h: d.height, data: d.data };
@@ -121,6 +138,8 @@ const canvas = document.getElementById("signature-canvas") as HTMLCanvasElement;
 const harness = {
   ready: true,
   placed: null as string | null,
+  /** Vector geometry emitted with the placed signature (drawn signatures). */
+  placedVector: null as unknown,
   open: () => modal.open(),
   /** Save a 410 × 188 signature PNG like v0.2.34 did; returns its data URL. */
   addLegacySaved(): string {
@@ -143,6 +162,24 @@ const harness = {
   },
   /** Size the app gives a placed signature, in PDF points. */
   stampSize: (imgW: number, imgH: number) => signatureStampSize(imgW, imgH),
+  /**
+   * Total absolute turning (radians) of the curve the pad draws for its last
+   * captured stroke: a pixel staircase turns at every step.
+   */
+  lastStrokeTurning(): number {
+    const strokes = (modal as unknown as { strokes: [number, number][][] }).strokes;
+    const segs = strokeCurve(strokes[strokes.length - 1]);
+    const pts: Pt[] = [];
+    for (const g of segs) {
+      for (let k = 0; k < 8; k++) {
+        const t = k / 8, u = 1 - t;
+        pts.push([0, 1].map((i) => u * u * u * g.p0[i] + 3 * u * u * t * g.c1[i] + 3 * u * t * t * g.c2[i] + t * t * t * g.p1[i]) as Pt);
+      }
+    }
+    if (segs.length) pts.push(segs[segs.length - 1].p1);
+    return turning(pts);
+  },
+  turning: (path: Pt[]) => turning(path),
   measurePad(path: Pt[]) {
     harness.padRect();
     const k = canvas.width / harness.padW, ky = canvas.height / harness.padH;
@@ -170,18 +207,26 @@ const harness = {
     const ptPerCss = box.width / harness.padW;
     const k = pxPerPt * ptPerCss; // render px per pad CSS px
     const left = box.x, top = pageH - (box.y + box.height);
-    const res = measure(rasterOf(c), k, k, -left / ptPerCss, -top / ptPerCss, path);
+    const raster = rasterOf(c);
+    const res = measure(raster, k, k, -left / ptPerCss, -top / ptPerCss, path);
+    // Edge softness: grey (anti-aliased) pixels per solid ink pixel. A vector
+    // stays crisp when zoomed in; an enlarged image gets wide blurry edges.
+    let grey = 0, solid = 0;
+    for (let i = 0; i < raster.data.length; i += 4) {
+      const dark = 255 - (raster.data[i] + raster.data[i + 1] + raster.data[i + 2]) / 3;
+      if (dark > 200) solid++; else if (dark > 30) grey++;
+    }
     // Crop of the stamp for the evidence images.
     const crop = document.createElement("canvas");
     crop.width = Math.ceil(box.width * pxPerPt); crop.height = Math.ceil(box.height * pxPerPt);
     const cctx = crop.getContext("2d")!;
     cctx.fillStyle = "#fff"; cctx.fillRect(0, 0, crop.width, crop.height);
     cctx.drawImage(c, -left * pxPerPt, -top * pxPerPt);
-    return { ...res, png: crop.toDataURL("image/png") };
+    return { ...res, softness: solid ? grey / solid : 0, png: crop.toDataURL("image/png") };
   },
 };
 
 declare global { interface Window { sigHarness: typeof harness } }
 window.sigHarness = harness;
-modal.onSignatureReady((b64) => { harness.placed = b64; });
+modal.onSignatureReady((b64, _w, _h, vector) => { harness.placed = b64; harness.placedVector = vector ?? null; });
 modal.open();

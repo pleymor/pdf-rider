@@ -40,6 +40,7 @@ pub fn run() {
             commands::dialog::pick_directory_dialog,
             commands::pdf::get_page_count,
             commands::pdf::save_annotated_pdf,
+            commands::pdf::flatten_pdf,
             commands::pdf::strip_annotation_streams,
             commands::pdf::read_annotations,
             commands::pdf::modify_pages,

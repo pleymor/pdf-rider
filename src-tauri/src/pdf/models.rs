@@ -70,8 +70,25 @@ pub struct SignatureAnnotation {
     pub y: f64,
     pub width: f64,
     pub height: f64,
-    /// Base64-encoded PNG (no data: URI prefix).
+    /// Base64-encoded PNG (no data: URI prefix): the image, or the preview of a vector signature.
     pub image_data: String,
+    /// A drawn signature's vector geometry: written as paths instead of the image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vector: Option<SignatureVector>,
+}
+
+/// Vector geometry of a drawn signature (see `SignatureVector` in
+/// src/signature-ink.ts). Units: the signature box's width is 1, y grows
+/// downwards from its top edge.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SignatureVector {
+    /// Smoothed strokes, sampled along the curve; a single point is a tap.
+    pub paths: Vec<Vec<[f64; 2]>>,
+    /// Half of the broad nib, as a vector.
+    pub nib: [f64; 2],
+    /// Hairline width.
+    pub hairline: f64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
