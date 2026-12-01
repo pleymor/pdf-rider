@@ -25,7 +25,7 @@ pub struct AnnotationMeta {
 
 /// Decode a PDF text string (bytes from a /T, /V, etc. entry) into a Rust String.
 /// Handles UTF-16BE (BOM 0xFE 0xFF prefix) and PDFDocEncoding (Latin-1-like fallback).
-fn pdf_text_to_string(bytes: &[u8]) -> Option<String> {
+pub(crate) fn pdf_text_to_string(bytes: &[u8]) -> Option<String> {
     if bytes.starts_with(&[0xFE, 0xFF]) {
         // UTF-16BE with BOM
         // Pairs of bytes after the BOM; a trailing odd byte is ignored.
@@ -44,7 +44,7 @@ fn pdf_text_to_string(bytes: &[u8]) -> Option<String> {
     }
 }
 
-fn catalog_id(doc: &Document) -> Result<ObjectId, String> {
+pub(crate) fn catalog_id(doc: &Document) -> Result<ObjectId, String> {
     doc.trailer
         .get(b"Root")
         .map_err(|_| "No Root in trailer".to_string())?
@@ -165,7 +165,7 @@ fn font_key(bold: bool, italic: bool) -> &'static str {
 }
 
 /// Escape a string for use inside PDF literal string parentheses.
-fn pdf_escape(s: &str) -> String {
+pub(crate) fn pdf_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
         match ch {
@@ -180,7 +180,7 @@ fn pdf_escape(s: &str) -> String {
 
 /// Split `text` on explicit `\n` then word-wrap each paragraph to `max_width`,
 /// using `char_w` as the average character width estimate.
-fn wrap_text(text: &str, max_width: f64, char_w: f64) -> Vec<String> {
+pub(crate) fn wrap_text(text: &str, max_width: f64, char_w: f64) -> Vec<String> {
     let mut result = Vec::new();
     for para in text.split('\n') {
         if para.is_empty() {
@@ -397,7 +397,7 @@ pub fn write_signature_vector(buf: &mut Vec<u8>, ann: &SignatureAnnotation, v: &
 
 /// Add a standard Type1 font resource to a page (or its Resources dict).
 /// `fkey` is the resource alias (e.g. "Helv"), `base_font` is the PDF font name.
-fn add_font_to_page(
+pub(crate) fn add_font_to_page(
     doc: &mut Document,
     page_id: ObjectId,
     fkey: &str,
@@ -449,7 +449,7 @@ fn add_font_to_page(
 }
 
 /// Add an image XObject reference to the page's Resources.XObject dict.
-fn add_xobject_to_page(
+pub(crate) fn add_xobject_to_page(
     doc: &mut Document,
     page_id: ObjectId,
     name: &str,
@@ -491,7 +491,7 @@ fn add_xobject_to_page(
 
 /// Append `new_ops` as an additional content stream to the page.
 /// Returns the `ObjectId` of the newly created stream.
-fn append_content_stream(
+pub(crate) fn append_content_stream(
     doc: &mut Document,
     page_id: ObjectId,
     new_ops: Vec<u8>,

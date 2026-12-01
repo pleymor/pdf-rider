@@ -38,6 +38,7 @@ import {
   openPdfDialog,
   savePdfDialog,
   saveAnnotatedPdf,
+  flattenPdf,
   stripAnnotationStreams,
   compressPdf,
   readAnnotations,
@@ -545,6 +546,33 @@ async function saveFile(forceDialog: boolean): Promise<void> {
   }
 }
 
+/**
+ * Save a flattened copy: annotations and filled form fields burned into the
+ * pages, no longer editable. Always a new file ("name - flattened.pdf" by
+ * default); the open document keeps its editable annotations.
+ */
+async function flattenFile(): Promise<void> {
+  if (!filePath) return;
+  const t = tr();
+  const suffix = t.flattenSuffix ?? "flattened";
+  const suggested = filePath.replace(/\.pdf$/i, "") + ` - ${suffix}.pdf`;
+  const target = await savePdfDialog(suggested);
+  if (!target) return;
+  try {
+    const fv: FormFieldValue[] = [...formValues.entries()].map(([name, value]) => ({ name, value }));
+    await flattenPdf(displayFilePath ?? filePath, target, store.getAll(), viewer.rotation, fv);
+    showToast(splitPath(target)[0], false, {
+      lead: t.flattenDone ?? "Flattened copy saved.",
+      action: { label: t.toastShowInFolder ?? "Show in folder", run: () => void runOrReport(() => showInFolder(target), msg => showToast(msg, true)) },
+    });
+  } catch (err: unknown) {
+    const msg = errorText(err);
+    showToast(msg.includes("FLATTEN_UNSAFE") ? (t.flattenUnsafe ?? msg) : msg, true, {
+      lead: t.flattenFailed ?? "Could not flatten the PDF.",
+    });
+  }
+}
+
 // ── Compress handler ──────────────────────────────────────────────────────────
 
 compressModal.onConfirm(async (level) => {
@@ -729,6 +757,10 @@ toolbar.on(async (e) => {
 
     case "save-as":
       await saveFile(true);
+      break;
+
+    case "flatten":
+      await flattenFile();
       break;
 
     case "compress":

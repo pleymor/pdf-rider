@@ -151,6 +151,66 @@ pub fn save_annotated_pdf(
     Ok(())
 }
 
+/// Writes a flattened copy of `input_path` to `output_path`: annotations and
+/// filled form fields become part of the page content and can no longer be
+/// edited (see `pdf::flatten`). The copy is a complete new file, without the
+/// incremental history in which the annotations were still editable.
+///
+/// A full rewrite with lopdf 0.39 has corrupted some Acrobat / iLovePDF files
+/// before (see `save_annotated_pdf`), so the copy is checked before it is
+/// kept: every page must still hold its original content. Otherwise nothing
+/// is written and an error says why. The source file is never modified.
+#[tauri::command]
+pub fn flatten_pdf(
+    input_path: String,
+    output_path: String,
+    annotations: Vec<Annotation>,
+    rotation_delta: i64,
+    form_fields: Vec<FormFieldValue>,
+) -> Result<(), String> {
+    let mut doc = Document::load(&input_path).map_err(|e| e.to_string())?;
+    let originals: Vec<(u32, Vec<u8>)> = doc
+        .get_pages()
+        .into_iter()
+        .map(|(n, id)| (n, doc.get_page_content(id).unwrap_or_default()))
+        .collect();
+
+    crate::pdf::flatten::flatten_document(&mut doc, &annotations, rotation_delta, &form_fields)?;
+
+    let out = std::path::PathBuf::from(&output_path);
+    let tmp = out.with_extension("pdf-rider-flatten.tmp");
+    crate::pdf::flatten::save_flattened(&mut doc, &tmp)?;
+    if let Err(e) = verify_pages_kept(&tmp, &originals) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    std::fs::rename(&tmp, &out).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
+    })
+}
+
+/// Every page of the file at `path` must still contain its original content.
+fn verify_pages_kept(path: &std::path::Path, originals: &[(u32, Vec<u8>)]) -> Result<(), String> {
+    let saved = Document::load(path).map_err(|e| format!("FLATTEN_UNSAFE: the flattened copy cannot be read back ({e})"))?;
+    let pages = saved.get_pages();
+    if pages.len() != originals.len() {
+        return Err(format!("FLATTEN_UNSAFE: the flattened copy has {} pages instead of {}", pages.len(), originals.len()));
+    }
+    for (n, original) in originals {
+        let content = pages.get(n).and_then(|id| saved.get_page_content(*id).ok()).unwrap_or_default();
+        let trimmed: &[u8] = {
+            let s = original.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(original.len());
+            let e = original.iter().rposition(|b| !b.is_ascii_whitespace()).map_or(s, |e| e + 1);
+            &original[s..e]
+        };
+        if !trimmed.is_empty() && !content.windows(trimmed.len()).any(|w| w == trimmed) {
+            return Err(format!("FLATTEN_UNSAFE: page {n} would lose its content in the flattened copy"));
+        }
+    }
+    Ok(())
+}
+
 /// `write_annotations_for_page`'s `add_font_to_page` / `add_xobject_to_page`
 /// helpers assume `/Resources` (and its `/Font`, `/XObject` sub-dicts) live
 /// inline on the page. Real-world PDFs frequently use indirect references
@@ -483,6 +543,43 @@ pub fn modify_pages(
 mod tests {
     use super::*;
     use lopdf::{dictionary, ObjectId};
+
+    #[test]
+    fn flatten_pdf_writes_a_flat_copy_and_leaves_the_source_alone() {
+        use crate::pdf::models::{RectAnnotation, RgbColor};
+        let (mut doc, _) = build_nested_pdf(3, 2);
+        let input = std::env::temp_dir().join("pdf-rider-test-flatten-in.pdf");
+        let output = std::env::temp_dir().join("pdf-rider-test-flatten-out.pdf");
+        doc.save(&input).unwrap();
+        let before = std::fs::read(&input).unwrap();
+
+        let ann = Annotation::Rect(RectAnnotation {
+            page: 4, x: 10.0, y: 10.0, width: 20.0, height: 20.0,
+            color: RgbColor { r: 0, g: 0, b: 0 }, stroke_width: 1.0,
+        });
+        flatten_pdf(input.to_string_lossy().into_owned(), output.to_string_lossy().into_owned(), vec![ann], 0, vec![]).unwrap();
+
+        assert_eq!(std::fs::read(&input).unwrap(), before, "source untouched");
+        let flat = Document::load(&output).unwrap();
+        assert_eq!(flat.get_pages().len(), 6);
+        let p4 = *flat.get_pages().get(&4).unwrap();
+        let ops = String::from_utf8_lossy(&flat.get_page_content(p4).unwrap()).into_owned();
+        assert!(ops.contains("20.0000 20.0000 re"), "annotation burned into page 4: {ops}");
+        assert!(writer::load_meta(&flat).annotations.is_empty(), "nothing left to edit");
+        let _ = std::fs::remove_file(&input);
+        let _ = std::fs::remove_file(&output);
+    }
+
+    #[test]
+    fn flatten_check_refuses_a_copy_that_lost_page_content() {
+        let (mut doc, _) = build_nested_pdf(1, 1);
+        let path = std::env::temp_dir().join("pdf-rider-test-flatten-check.pdf");
+        doc.save(&path).unwrap();
+        let originals = vec![(1u32, b"0 0 1 rg 1 2 3 4 re f MISSING".to_vec())];
+        let err = verify_pages_kept(&path, &originals).unwrap_err();
+        assert!(err.starts_with("FLATTEN_UNSAFE"), "{err}");
+        let _ = std::fs::remove_file(&path);
+    }
 
     /// Build a PDF whose page tree mirrors iLovePDF/Acrobat output: a root
     /// /Pages node with several intermediate /Pages nodes, each holding several

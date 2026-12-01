@@ -44,6 +44,7 @@ Most PDF tools are either bloated desktop applications that take minutes to inst
 - **Text annotations** with full typography controls: bold, italic, underline, size, color (presets or any colour), alignment
 - **Shape annotations** — rectangles and circles with stroke color
 - **Freehand signature** — draw with a calligraphy nib on a large, resizable pad (or insert a signature image), keep it for next time (or not); drawn signatures are placed as vectors, sharp at any size
+- **Flatten annotations** — save a copy where annotations and filled form fields are burned into the pages and can no longer be edited
 - **Layer management** — bring to front / send to back
 - Annotations are saved as PDF metadata and **fully re-editable** on reopen
 

@@ -78,7 +78,7 @@ describe("keyboard shortcuts", () => {
     expect(MENUS.map(m => m.id)).toEqual(["file", "edit", "view", "pages"]);
     const entries = MENUS.map(m => m.items.map(i => i?.label ?? "|"));
     expect(entries).toEqual([
-      ["btnOpen", "|", "btnSave", "btnSaveAs", "btnCompress", "menuMerge", "|", "menuPrint", "|", "menuSettings"],
+      ["btnOpen", "|", "btnSave", "btnSaveAs", "menuFlatten", "btnCompress", "menuMerge", "|", "menuPrint", "|", "menuSettings"],
       ["menuUndo", "menuRedo"],
       ["menuZoomIn", "menuZoomOut", "menuResetZoom", "|", "menuFitWidth", "menuFitHeight", "|", "menuRotate", "|", "menuSlideshowStart", "menuSlideshowCurrent"],
       ["menuManagePages", "menuSplit"],
