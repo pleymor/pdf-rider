@@ -48,6 +48,7 @@ export interface RiderStrings {
   signSaveForNext: string;
   signPlace: string;
   signPadLabel: string;
+  signResize: string;
   mergeAddOrDrop: string;
   mergeFilesOne: string;
   mergeFilesOther: string;
@@ -147,6 +148,7 @@ export const RIDER_EN: RiderStrings = {
   signSaveForNext: "Save this signature for next time",
   signPlace: "Place on page",
   signPadLabel: "Signature pad: draw with the mouse, pen or finger",
+  signResize: "Resize the panel (left and right arrow keys)",
   mergeAddOrDrop: "Add files, or drop them here",
   mergeFilesOne: "{n} file",
   mergeFilesOther: "{n} files",

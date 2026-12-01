@@ -1,3 +1,5 @@
+import type { SignatureVector } from "./signature-ink";
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface SavedSignature {
@@ -6,6 +8,8 @@ export interface SavedSignature {
   imageDataUrl: string;
   /** Epoch ms — used for sorting DESC (most-recently-used first). */
   lastUsedAt: number;
+  /** A drawn signature's vector geometry (absent for images and older saved signatures). */
+  vector?: SignatureVector;
 }
 
 // ── SignatureStore ────────────────────────────────────────────────────────────
@@ -28,11 +32,12 @@ export class SignatureStore {
   }
 
   /** Save a new signature and return the created entry. */
-  add(imageDataUrl: string): SavedSignature | null {
+  add(imageDataUrl: string, vector?: SignatureVector): SavedSignature | null {
     const sig: SavedSignature = {
       id: crypto.randomUUID(),
       imageDataUrl,
       lastUsedAt: Date.now(),
+      ...(vector ? { vector } : {}),
     };
     this.signatures.push(sig);
     if (!this.save()) {

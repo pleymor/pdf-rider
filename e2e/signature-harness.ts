@@ -138,6 +138,8 @@ const canvas = document.getElementById("signature-canvas") as HTMLCanvasElement;
 const harness = {
   ready: true,
   placed: null as string | null,
+  /** Vector geometry emitted with the placed signature (drawn signatures). */
+  placedVector: null as unknown,
   open: () => modal.open(),
   /** Save a 410 × 188 signature PNG like v0.2.34 did; returns its data URL. */
   addLegacySaved(): string {
@@ -205,18 +207,26 @@ const harness = {
     const ptPerCss = box.width / harness.padW;
     const k = pxPerPt * ptPerCss; // render px per pad CSS px
     const left = box.x, top = pageH - (box.y + box.height);
-    const res = measure(rasterOf(c), k, k, -left / ptPerCss, -top / ptPerCss, path);
+    const raster = rasterOf(c);
+    const res = measure(raster, k, k, -left / ptPerCss, -top / ptPerCss, path);
+    // Edge softness: grey (anti-aliased) pixels per solid ink pixel. A vector
+    // stays crisp when zoomed in; an enlarged image gets wide blurry edges.
+    let grey = 0, solid = 0;
+    for (let i = 0; i < raster.data.length; i += 4) {
+      const dark = 255 - (raster.data[i] + raster.data[i + 1] + raster.data[i + 2]) / 3;
+      if (dark > 200) solid++; else if (dark > 30) grey++;
+    }
     // Crop of the stamp for the evidence images.
     const crop = document.createElement("canvas");
     crop.width = Math.ceil(box.width * pxPerPt); crop.height = Math.ceil(box.height * pxPerPt);
     const cctx = crop.getContext("2d")!;
     cctx.fillStyle = "#fff"; cctx.fillRect(0, 0, crop.width, crop.height);
     cctx.drawImage(c, -left * pxPerPt, -top * pxPerPt);
-    return { ...res, png: crop.toDataURL("image/png") };
+    return { ...res, softness: solid ? grey / solid : 0, png: crop.toDataURL("image/png") };
   },
 };
 
 declare global { interface Window { sigHarness: typeof harness } }
 window.sigHarness = harness;
-modal.onSignatureReady((b64) => { harness.placed = b64; });
+modal.onSignatureReady((b64, _w, _h, vector) => { harness.placed = b64; harness.placedVector = vector ?? null; });
 modal.open();

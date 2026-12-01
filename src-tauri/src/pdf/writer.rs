@@ -344,6 +344,55 @@ pub fn write_image(
     Ok((xobj_name, img_id, Some(smask_id)))
 }
 
+/// Ink of a drawn signature (#0f0f23, as in src/signature-ink.ts).
+const SIGNATURE_INK: (f64, f64, f64) = (15.0 / 255.0, 15.0 / 255.0, 35.0 / 255.0);
+
+/// Write a drawn signature as vector paths, like `drawNibPaths` in
+/// src/signature-ink.ts: for each stroke, the area the broad nib sweeps
+/// (one quad per step, all wound the same way, filled together with the
+/// nonzero rule) and a hairline along the middle; a tap is a short nib mark.
+/// The geometry is in box units (width 1, y down), mapped onto the
+/// annotation's box with one `cm`, so it stays sharp at any size.
+pub fn write_signature_vector(buf: &mut Vec<u8>, ann: &SignatureAnnotation, v: &super::models::SignatureVector) {
+    use std::fmt::Write;
+    let (r, g, b) = SIGNATURE_INK;
+    let [hx, hy] = v.nib;
+    let mut o = String::new();
+    let _ = writeln!(o, "q\n{:.4} 0 0 {:.4} {:.4} {:.4} cm", ann.width, -ann.width, ann.x, ann.y + ann.height);
+    let _ = writeln!(o, "{r:.4} {g:.4} {b:.4} rg\n{r:.4} {g:.4} {b:.4} RG\n1 J 1 j");
+    let p = |o: &mut String, x: f64, y: f64, op: &str| { let _ = writeln!(o, "{x:.5} {y:.5} {op}"); };
+    for path in &v.paths {
+        match path.len() {
+            0 => {}
+            1 => {
+                let [x, y] = path[0];
+                let _ = writeln!(o, "{:.5} w", v.hairline * 1.5);
+                p(&mut o, x - hx, y - hy, "m");
+                p(&mut o, x + hx, y + hy, "l");
+                o.push_str("S\n");
+            }
+            _ => {
+                for w in path.windows(2) {
+                    let ([x0, y0], [x1, y1]) = (w[0], w[1]);
+                    let mut q = [[x0 + hx, y0 + hy], [x1 + hx, y1 + hy], [x1 - hx, y1 - hy], [x0 - hx, y0 - hy]];
+                    let area: f64 = (0..4).map(|j| { let (a, c) = (q[j], q[(j + 1) % 4]); a[0] * c[1] - c[0] * a[1] }).sum();
+                    if area < 0.0 { q.reverse(); }
+                    p(&mut o, q[0][0], q[0][1], "m");
+                    for c in &q[1..] { p(&mut o, c[0], c[1], "l"); }
+                    o.push_str("h\n");
+                }
+                o.push_str("f\n");
+                let _ = writeln!(o, "{:.5} w", v.hairline);
+                p(&mut o, path[0][0], path[0][1], "m");
+                for c in &path[1..] { p(&mut o, c[0], c[1], "l"); }
+                o.push_str("S\n");
+            }
+        }
+    }
+    o.push_str("Q\n");
+    buf.extend_from_slice(o.as_bytes());
+}
+
 // ── Resource helpers ──────────────────────────────────────────────────────────
 
 /// Add a standard Type1 font resource to a page (or its Resources dict).
@@ -493,6 +542,8 @@ pub fn write_annotations_for_page(
     let mut ops: Vec<u8> = Vec::new();
     let mut fonts_needed: HashMap<&'static str, &'static str> = HashMap::new();
     let mut xobjects: Vec<(String, ObjectId)> = Vec::new();
+    // Vector signatures are thousands of small shapes: compress the stream.
+    let mut compress = false;
 
     for ann in annotations {
         match ann {
@@ -502,10 +553,16 @@ pub fn write_annotations_for_page(
                 let (fkey, fname) = write_text(&mut ops, t);
                 fonts_needed.insert(fkey, fname);
             }
-            Annotation::Signature(s) => {
-                let (name, img_id, _smask_id) = write_image(&mut ops, s, doc)?;
-                xobjects.push((name, img_id));
-            }
+            Annotation::Signature(s) => match &s.vector {
+                Some(v) => {
+                    write_signature_vector(&mut ops, s, v);
+                    compress = true;
+                }
+                None => {
+                    let (name, img_id, _smask_id) = write_image(&mut ops, s, doc)?;
+                    xobjects.push((name, img_id));
+                }
+            },
         }
     }
 
@@ -533,11 +590,19 @@ pub fn write_annotations_for_page(
     if let Some(sid) = existing_stream_id {
         let obj = doc.get_object_mut(sid).map_err(|e| e.to_string())?;
         if let Object::Stream(s) = obj {
-            s.content = ops;
+            s.set_plain_content(ops);
+            if compress {
+                let _ = s.compress();
+            }
             return Ok(Some(sid));
         }
     }
     let new_id = append_content_stream(doc, page_id, ops)?;
+    if compress {
+        if let Ok(Object::Stream(s)) = doc.get_object_mut(new_id) {
+            let _ = s.compress();
+        }
+    }
     Ok(Some(new_id))
 }
 
@@ -871,6 +936,7 @@ mod tests {
             x: 10.0, y: 10.0,
             width: 50.0, height: 20.0,
             image_data: b64,
+            vector: None,
         };
 
         let mut doc = Document::new();
@@ -1263,6 +1329,35 @@ mod tests {
         let _ = std::fs::remove_file(&tmp);
     }
 
+    #[test]
+    fn test_vector_signature_is_written_as_paths() {
+        use super::super::models::SignatureVector;
+        let (mut doc, _cat_id) = make_doc_with_catalog();
+        let page_id = doc.add_object(lopdf::dictionary! {
+            b"Type" => Object::Name(b"Page".to_vec()),
+            b"Resources" => Object::Dictionary(lopdf::Dictionary::new()),
+        });
+        let ann = Annotation::Signature(SignatureAnnotation {
+            page: 1,
+            x: 100.0, y: 200.0, width: 150.0, height: 60.0,
+            image_data: String::new(),
+            vector: Some(SignatureVector {
+                paths: vec![vec![[0.1, 0.2], [0.2, 0.3], [0.3, 0.2]], vec![[0.5, 0.1]]],
+                nib: [0.005, -0.003],
+                hairline: 0.002,
+            }),
+        });
+        let sid = write_annotations_for_page(&mut doc, page_id, &[ann], None).unwrap().unwrap();
+        let stream = doc.get_object(sid).unwrap().as_stream().unwrap();
+        let ops = String::from_utf8(stream.decompressed_content().unwrap_or_else(|_| stream.content.clone())).unwrap();
+        assert!(ops.contains("\nf\n"), "nib sweep is filled: {ops}");
+        assert!(ops.contains("\nS\n"), "hairline is stroked");
+        assert!(!ops.contains(" Do"), "no image XObject for a vector signature");
+        // The box maps (0, 0) to the top-left corner (100, 260) and width 1 to 150 pt.
+        assert!(ops.contains("150.0000 0 0 -150.0000 100.0000 260.0000 cm"), "{ops}");
+        assert!(stream.dict.get(b"Filter").is_ok(), "the paths are compressed");
+    }
+
     /// Stamping step of the signature end-to-end check (`npm run e2e:signature`):
     /// reads `stamp.json` in `SIG_STAMP_DIR` (written by e2e/signature.e2e.mjs)
     /// and stamps each placed signature PNG into a one-page PDF with the same
@@ -1300,6 +1395,7 @@ mod tests {
                 width: s["width"].as_f64().unwrap(),
                 height: s["height"].as_f64().unwrap(),
                 image_data: base64::engine::general_purpose::STANDARD.encode(&png),
+                vector: s.get("vector").filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone()).unwrap()),
             });
             write_annotations_for_page(&mut doc, page_id, &[ann], None).unwrap();
             doc.save(dir.join(s["pdf"].as_str().unwrap())).unwrap();

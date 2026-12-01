@@ -10,7 +10,7 @@ import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from ".
 import { CompressModal } from "./compress-modal";
 import { PrintModal } from "./print-modal";
 import { SignatureModal } from "./signature-modal";
-import { signatureStampSize } from "./signature-ink";
+import { signatureStampSize, type SignatureVector } from "./signature-ink";
 import { SignatureStore } from "./signature-store";
 import { SettingsModal } from "./settings";
 import { ThemeController, SYSTEM_DARK_QUERY } from "./theme";
@@ -86,6 +86,8 @@ let fitMode: "none" | "fit-width" | "fit-height" = "none";
 let pendingSignature: string | null = null;
 /** Size the pending signature goes on the page at, in PDF points (keeps the image's proportions). */
 let pendingSignatureSize = signatureStampSize(0, 0);
+/** The pending signature's vector geometry, when it was drawn. */
+let pendingSignatureVector: SignatureVector | undefined;
 let editingTextAnn:  TextAnnotation | null = null;
 let editingShapeAnn: RectAnnotation | CircleAnnotation | null = null;
 
@@ -1048,8 +1050,9 @@ document.addEventListener("mousemove", (e: MouseEvent) => {
   sigPreview.style.top  = `${e.clientY}px`;
 });
 
-sigModal.onSignatureReady((imageData: string, width: number, height: number) => {
+sigModal.onSignatureReady((imageData: string, width: number, height: number, vector?: SignatureVector) => {
   pendingSignature = imageData;
+  pendingSignatureVector = vector;
   pendingSignatureSize = signatureStampSize(width, height);
   showSigPreview(imageData);
   document.getElementById("viewer-scroll")!.style.cursor = "none";
@@ -1071,7 +1074,7 @@ document.getElementById("viewer-scroll")!.addEventListener("click", (e: MouseEve
   const y = e.clientY - rect.top;
 
   history.push(store.getAll());
-  const ann = pv.overlay.placeSignature(x, y, pendingSignature, pendingSignatureSize.width, pendingSignatureSize.height);
+  const ann = pv.overlay.placeSignature(x, y, pendingSignature, pendingSignatureSize.width, pendingSignatureSize.height, pendingSignatureVector);
   store.add(ann);
   setDirty(true);
 

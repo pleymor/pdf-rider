@@ -1,3 +1,4 @@
+import type { SignatureVector } from "./signature-ink";
 // PDF points are 1/72 inch; CSS pixels are 1/96 inch.
 // Multiplying the pdf.js scale by this factor makes "100%" match actual size.
 export const CSS_UNITS = 96 / 72;
@@ -74,8 +75,10 @@ export interface SignatureAnnotation extends BaseAnnotation {
   kind: "signature";
   width: number;
   height: number;
-  /** Base64-encoded PNG (no data: URI prefix) */
+  /** Base64-encoded PNG (no data: URI prefix): the image, or the preview of a vector signature. */
   imageData: string;
+  /** A drawn signature's vector geometry: drawn (and saved into the PDF) as paths, sharp at any size. */
+  vector?: SignatureVector;
 }
 
 export type Annotation =
