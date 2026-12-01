@@ -578,7 +578,8 @@ pub mod win {
                 }
                 let lines = unsafe {
                     StretchDIBits(
-                        // DIB source y counts from the bottom row
+                        // Source y measured from the bottom row; the crop is centred, so
+                        // it is the same rectangle (to a pixel) if GDI counts from the top.
                         hdc, p.dest_x, p.dest_y, p.dest_w, p.dest_h, p.src_x, img_h as i32 - p.src_y - p.src_h, p.src_w, p.src_h,
                         dib.as_ptr() as *const _, &bmi, DIB_RGB_COLORS, SRCCOPY,
                     )
