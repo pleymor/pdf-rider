@@ -1,5 +1,5 @@
 import { SignatureStore } from "./signature-store";
-import { addPoint, drawStrokes, eventPoints, INK_COLOR, PEN_MIN_WIDTH, PEN_MAX_WIDTH, type Stroke } from "./signature-ink";
+import { addPoint, drawStrokes, eventPoints, type Stroke } from "./signature-ink";
 import { Sheet } from "./sheet";
 import { ICON_C_PLUS, ICON_C_CLOSE } from "./icons";
 import { RIDER_EN } from "./i18n-rider";
@@ -256,25 +256,14 @@ export class SignatureModal {
 
   // ── Drawing ──────────────────────────────────────────────────────────────
 
-  /** Add every sample `e` carries (coalesced ones included) to the current stroke, drawing the new bits. */
+  /** Add every sample `e` carries (coalesced ones included) to the current stroke and redraw with the pen. */
   private capture(e: PointerEvent): void {
     const stroke = this.strokes[this.strokes.length - 1];
     if (!stroke) return;
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.strokeStyle = INK_COLOR;
-    ctx.lineWidth = (PEN_MIN_WIDTH + PEN_MAX_WIDTH) / 2;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    const last = stroke[stroke.length - 1];
-    ctx.moveTo(last[0], last[1]);
     let added = false;
-    for (const p of eventPoints(e, this.canvas.getBoundingClientRect())) {
-      if (addPoint(stroke, p)) { ctx.lineTo(p[0], p[1]); added = true; }
-    }
-    if (added) ctx.stroke();
-    ctx.restore();
+    for (const p of eventPoints(e, this.canvas.getBoundingClientRect())) added = addPoint(stroke, p) || added;
+    // Same rendering while drawing as after: no pixel steps, no jump on release.
+    if (added) this.redraw();
   }
 
   private initDrawing(): void {
@@ -309,8 +298,6 @@ export class SignatureModal {
       if (!this.isDrawing) return;
       if (e.type === "pointerup") this.capture(e);
       this.isDrawing = false;
-      // Redraw with the pen: the curve goes through every captured point.
-      this.redraw();
     };
     this.canvas.addEventListener("pointerup", stopDrawing);
     this.canvas.addEventListener("pointercancel", stopDrawing);

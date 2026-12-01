@@ -136,6 +136,30 @@ if (stage === "draw") {
   }
   writeFileSync(join(out, "stamp.json"), JSON.stringify({ pad: padSize, stamps }, null, 2));
 
+  // Whole-pixel input: a mouse reports integer CSS px (at 100 % scaling), so a
+  // slow, gentle stroke arrives as a pixel staircase. The pad must draw the
+  // hand's smooth curve, not the steps: its total turning stays close to the
+  // ideal wave's, and its ink stays on the path.
+  {
+    await page.evaluate(() => { window.sigHarness.placed = null; window.sigHarness.open(); });
+    const pad = await page.evaluate(() => window.sigHarness.padRect());
+    const ox = Math.round(pad.x), oy = Math.round(pad.y);
+    const ideal = Array.from({ length: 90 }, (_, i) => { const x = i * 1.7; return [x + 120 + (pad.x - ox), 18 * Math.sin(x / 30) + 0.1 * x + 80 + (pad.y - oy)]; });
+    const steps = ideal.map(([x, y]) => [Math.round(ox + x), Math.round(oy + y)]);
+    await page.mouse.move(...steps[0]);
+    await page.mouse.down();
+    for (const p of steps.slice(1)) await page.mouse.move(...p);
+    await page.mouse.up();
+    await page.waitForTimeout(50);
+    const drawn = await page.evaluate(() => window.sigHarness.lastStrokeTurning());
+    const smooth = await page.evaluate((p) => window.sigHarness.turning(p), ideal);
+    const r = { name: "pixel-steps", surface: "pad", ...(await page.evaluate((p) => window.sigHarness.measurePad(p), ideal)), turning: drawn, idealTurning: smooth };
+    savePng(`pixel-steps-pad.png`, await overlay(await page.evaluate(() => window.sigHarness.padPng()), ideal, pad.w, pad.h));
+    if (drawn > smooth * 1.6) r.stray = Math.max(r.stray, 99);
+    results.push(r);
+    console.log(`${"pixel steps".padEnd(13)} pad: turning ${drawn.toFixed(2)} rad (ideal ${smooth.toFixed(2)}, max ${(smooth * 1.6).toFixed(2)}), ${fmt(r)}`);
+  }
+
   // Reopening the sheet after placing a signature starts from an empty pad.
   {
     await page.evaluate(() => window.sigHarness.open());

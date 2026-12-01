@@ -7,7 +7,7 @@ import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { SignatureModal } from "../src/signature-modal";
 import { SignatureStore } from "../src/signature-store";
-import { signatureStampSize } from "../src/signature-ink";
+import { signatureStampSize, strokeCurve } from "../src/signature-ink";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -89,6 +89,23 @@ function measure(r: Raster, k: number, ky: number, ox: number, oy: number, path:
   return { miss, missAt, stray, strayAt, inkPixels: ink.length };
 }
 
+function turning(pts: Pt[]): number {
+  let sum = 0, prev: number | null = null;
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1];
+    if (Math.hypot(dx, dy) < 1e-6) continue;
+    const a = Math.atan2(dy, dx);
+    if (prev !== null) {
+      let d = a - prev;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      sum += Math.abs(d);
+    }
+    prev = a;
+  }
+  return sum;
+}
+
 function rasterOf(canvas: HTMLCanvasElement): Raster {
   const d = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
   return { w: d.width, h: d.height, data: d.data };
@@ -143,6 +160,24 @@ const harness = {
   },
   /** Size the app gives a placed signature, in PDF points. */
   stampSize: (imgW: number, imgH: number) => signatureStampSize(imgW, imgH),
+  /**
+   * Total absolute turning (radians) of the curve the pad draws for its last
+   * captured stroke: a pixel staircase turns at every step.
+   */
+  lastStrokeTurning(): number {
+    const strokes = (modal as unknown as { strokes: [number, number][][] }).strokes;
+    const segs = strokeCurve(strokes[strokes.length - 1]);
+    const pts: Pt[] = [];
+    for (const g of segs) {
+      for (let k = 0; k < 8; k++) {
+        const t = k / 8, u = 1 - t;
+        pts.push([0, 1].map((i) => u * u * u * g.p0[i] + 3 * u * u * t * g.c1[i] + 3 * u * t * t * g.c2[i] + t * t * t * g.p1[i]) as Pt);
+      }
+    }
+    if (segs.length) pts.push(segs[segs.length - 1].p1);
+    return turning(pts);
+  },
+  turning: (path: Pt[]) => turning(path),
   measurePad(path: Pt[]) {
     harness.padRect();
     const k = canvas.width / harness.padW, ky = canvas.height / harness.padH;
