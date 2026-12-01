@@ -50,6 +50,7 @@ pub fn run() {
             commands::pdf::check_merge_input,
             commands::print::list_printers,
             commands::print::print_pages,
+            commands::print::printer_paper,
             print_queue::take_print_jobs,
             print_queue::finish_print_session,
             commands::shell::get_startup_args,

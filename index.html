@@ -169,6 +169,14 @@
           <button type="button" id="print-close-btn" class="ib sheet-close" title="Cancel" aria-label="Cancel" data-i18n-title="printCancel" data-i18n-aria="printCancel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </header>
         <div class="sheet-body">
+          <div class="print-preview">
+            <canvas id="print-preview-canvas" role="img" aria-label="Preview" data-i18n-aria="printPreview"></canvas>
+            <div class="print-preview-nav">
+              <button type="button" id="print-prev-sheet" class="ib" title="Previous sheet" aria-label="Previous sheet" data-i18n-title="printPrevSheet" data-i18n-aria="printPrevSheet"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <span id="print-sheet-label" aria-live="polite">1 / 1</span>
+              <button type="button" id="print-next-sheet" class="ib" title="Next sheet" aria-label="Next sheet" data-i18n-title="printNextSheet" data-i18n-aria="printNextSheet"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </div>
+          </div>
           <label class="field-label" id="print-printer-label" for="print-printer-select" data-i18n="printPrinter">Printer</label>
           <div class="select-field">
             <span class="select-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M13 4H12V2C12 1.46957 11.7893 0.960859 11.4142 0.585786C11.0391 0.210714 10.5304 0 10 0L6 0C5.46957 0 4.96086 0.210714 4.58579 0.585786C4.21071 0.960859 4 1.46957 4 2V4H3C2.46957 4 1.96086 4.21071 1.58579 4.58579C1.21071 4.96086 1 5.46957 1 6V11C1 11.5304 1.21071 12.0391 1.58579 12.4142C1.96086 12.7893 2.46957 13 3 13H4V14C4 14.5304 4.21071 15.0391 4.58579 15.4142C4.96086 15.7893 5.46957 16 6 16H10C10.5304 16 11.0391 15.7893 11.4142 15.4142C11.7893 15.0391 12 14.5304 12 14V13H13C13.5304 13 14.0391 12.7893 14.4142 12.4142C14.7893 12.0391 15 11.5304 15 11V6C15 5.46957 14.7893 4.96086 14.4142 4.58579C14.0391 4.21071 13.5304 4 13 4ZM10.75 14.15L10.15 14.75H5.85L5.25 14.15V10H10.75V14.15ZM10.75 4H5.25V1.85L5.85 1.25H10.15L10.75 1.85V4ZM13 7.6L12.6 8H11.4L11 7.6V6.4L11.4 6H12.6L13 6.4V7.6Z" fill="currentColor"/></svg></span>
@@ -182,18 +190,9 @@
             <label class="seg-opt"><input type="radio" name="print-range" value="custom" /><span data-i18n="printCustomRange">Custom</span></label>
           </div>
           <input type="text" id="print-range-input" class="field-input wide-input" placeholder="1-3, 5, 7-9" data-i18n-placeholder="splitRangesExample" aria-labelledby="print-pages-label" disabled />
-          <div class="row2">
-            <div>
-              <label class="field-label" id="print-copies-label" for="print-copies" data-i18n="printCopies">Copies</label>
-              <input type="number" id="print-copies" class="field-input wide-input" value="1" min="1" max="99" />
-            </div>
-            <div>
-              <h3 class="field-label" id="print-orient-label" data-i18n="printOrientation">Orientation</h3>
-              <div class="seg full" role="radiogroup" aria-labelledby="print-orient-label">
-                <label class="seg-opt"><input type="radio" name="print-orient" value="portrait" checked /><span data-i18n="printPortrait">Portrait</span></label>
-                <label class="seg-opt"><input type="radio" name="print-orient" value="landscape" /><span data-i18n="printLandscape">Landscape</span></label>
-              </div>
-            </div>
+          <div>
+            <label class="field-label" id="print-copies-label" for="print-copies" data-i18n="printCopies">Copies</label>
+            <input type="number" id="print-copies" class="field-input wide-input" value="1" min="1" max="99" />
           </div>
           <h3 class="field-label" id="print-scale-label" data-i18n="printScale">Scale</h3>
           <div class="seg full" role="radiogroup" aria-labelledby="print-scale-label">

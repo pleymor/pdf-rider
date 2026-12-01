@@ -54,6 +54,10 @@ export interface RiderStrings {
   flattenDone: string;
   flattenFailed: string;
   flattenUnsafe: string;
+  printPreview: string;
+  printSheetOf: string;
+  printPrevSheet: string;
+  printNextSheet: string;
   mergeAddOrDrop: string;
   mergeFilesOne: string;
   mergeFilesOther: string;
@@ -159,6 +163,10 @@ export const RIDER_EN: RiderStrings = {
   flattenDone: "Flattened copy saved: its annotations and form fields can no longer be edited.",
   flattenFailed: "Could not flatten the PDF.",
   flattenUnsafe: "This PDF could not be flattened safely. Nothing was written; the original is untouched.",
+  printPreview: "Preview",
+  printSheetOf: "Sheet {n} of {total}",
+  printPrevSheet: "Previous sheet",
+  printNextSheet: "Next sheet",
   mergeAddOrDrop: "Add files, or drop them here",
   mergeFilesOne: "{n} file",
   mergeFilesOther: "{n} files",

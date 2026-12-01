@@ -10,6 +10,7 @@ import { shortcutFor, globalShortcutFor, isTyping, type ShortcutAction } from ".
 import { CompressModal } from "./compress-modal";
 import { PrintModal } from "./print-modal";
 import { SignatureModal } from "./signature-modal";
+import { isPdfPrinter } from "./print-preview";
 import { signatureStampSize, type SignatureVector } from "./signature-ink";
 import { SignatureStore } from "./signature-store";
 import { SettingsModal } from "./settings";
@@ -680,11 +681,15 @@ mergeModal.setConfirmHandler(async (paths) => {
 
 document.getElementById("welcome-merge-btn")?.addEventListener("click", () => openMergeModal());
 
+printModal.setPageSource({
+  size: (n) => viewer.pageSizeForPrint(n),
+  render: (n, widthPx) => viewer.renderPageForPreview(n, widthPx),
+});
+
 printModal.onConfirm(async (settings) => {
   if (!viewer.isLoaded() || !filePath) return;
-  const isPdfPrinter = /print to pdf|pdf/i.test(settings.printerName);
   try {
-    if (isPdfPrinter) {
+    if (isPdfPrinter(settings.printerName)) {
       const out = await savePdfDialog(filePath);
       if (!out) return;
       try {
@@ -705,7 +710,7 @@ printModal.onConfirm(async (settings) => {
         showToast(`Print failed: the pages could not be rendered (${errorText(err)}). Try printing fewer pages at a time.`, true);
         return;
       }
-      await printPages(pages, settings.printerName, settings.copies, settings.orientation, settings.fitMode);
+      await printPages(pages, settings.printerName, settings.copies, settings.fitMode);
       showToast("Sent to printer.");
     }
   } catch (err) {
@@ -972,7 +977,7 @@ function setAnnotationMode(on: boolean): void {
 }
 
 function openPrint(): void {
-  if (viewer.isLoaded()) printModal.open(viewer.pageCount, viewer.currentPage, { w: viewer.pageWidthPt, h: viewer.pageHeightPt });
+  if (viewer.isLoaded()) printModal.open(viewer.pageCount, viewer.currentPage);
 }
 
 function openSplit(): void {
