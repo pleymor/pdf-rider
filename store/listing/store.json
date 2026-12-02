@@ -1,0 +1,30 @@
+{
+  "$comment": "Store listing as code. \"languages\" are the Store languages of the app: they must match <Resource> in src-tauri/AppxManifest.xml and the interface languages of src/i18n.ts (checked by the tests). Media paths are relative to store/listing/<lang>/media/; a language without its own file uses the one of the fallback language. Read by scripts/store/store-submit.js.",
+  "fallbackLanguage": "en-us",
+  "friendlyNamePrefix": "pdf-rider-ci",
+  "languages": [
+    "en-us", "fr-fr", "zh-cn", "hi-in", "es-es", "ar-sa", "bn-bd", "ru-ru", "pt-pt", "ur-pk",
+    "id-id", "de-de", "ja-jp", "sw-ke", "mr-in", "te-in", "tr-tr", "ta-in", "vi-vn", "ko-kr"
+  ],
+  "media": {
+    "screenshots": [
+      "screenshots/01-view-dark.png",
+      "screenshots/02-annotate-light.png",
+      "screenshots/03-sign-dark.png",
+      "screenshots/04-merge-light.png",
+      "screenshots/05-print-dark.png",
+      "screenshots/06-slideshow-dark.png",
+      "screenshots/07-pages-light.png"
+    ],
+    "images": [
+      { "imageType": "StoreLogoSquare", "file": "logos/box-art-1x1-2160x2160.png" },
+      { "imageType": "StoreLogo9x16", "file": "logos/poster-art-2x3-1440x2160.png" },
+      { "imageType": "Icon", "file": "logos/app-tile-icon-1x1-300x300.png" },
+      { "imageType": "PromotionalArt16x9", "file": "hero/super-hero-art-16x9-3840x2160.png" }
+    ],
+    "trailer": {
+      "video": "trailer/trailer.mp4",
+      "thumbnail": "trailer/thumbnail.png"
+    }
+  }
+}

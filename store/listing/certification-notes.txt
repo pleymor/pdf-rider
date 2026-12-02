@@ -1,0 +1,4 @@
+PDF Rider is a PDF reader and editor that works offline. No account, sign-in or network access is needed, and the app sends no telemetry.
+To test: launch the app and open any PDF (Open a PDF, or drop a PDF on the window). The tool rail on the left gives Read, Annotate, Sign, Pages, Split, Merge, Compress, Print, Present and Settings; each tool opens a side sheet next to the document. Save writes the PDF back; Save As writes a copy.
+The package declares a .pdf file type association with an Explorer "Print" verb (multiple selection supported). It appears when PDF Rider is the default PDF app, and opens the print preview for the selected files.
+The app runs only when the user starts it; it installs no service and no startup task.

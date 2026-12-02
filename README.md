@@ -171,6 +171,8 @@ pdf-rider/
 │   │   └── pdf/
 │   │       └── compress.rs     # PDF compression logic (lopdf)
 │   └── Cargo.toml
+├── store/listing/              # Microsoft Store listing as code (texts and media, 20 languages)
+├── scripts/store/              # Store submission through the submission API (run by CI)
 ├── e2e/                        # Browser end-to-end checks (signature pad)
 ├── specs/                      # Feature specifications (one folder per feature)
 └── index.html                  # Single-page app shell
@@ -201,6 +203,23 @@ After changing the signature pad, also run its end-to-end check. It draws loops,
 ```bash
 npx playwright-core install chromium   # once, or point CHROMIUM at a Chromium binary
 npm run e2e:signature
+```
+
+### Releasing
+
+GitHub > **Actions** > **Bump & Release** > **Run workflow**, choose `patch`, `minor` or `major`. The workflow builds the portable exe, the installer and the MSIX (`build-msix.ps1`), pushes the tag, creates the GitHub release with generated notes, then submits to the Microsoft Store (app `9NJD0V2MC740`) through the submission API (`scripts/store/store-submit.js`):
+
+- the MSIX **and the Store listing** of the 20 languages: texts, screenshots with captions, logos, super hero art, trailers and certification notes from `store/listing/` (see [store/listing/README.md](store/listing/README.md)), "What's new" from the release notes;
+- it commits the submission and polls it until certification. No Partner Center step is needed. Edit the listing in `store/listing/`, not in Partner Center: a submission changed there can no longer be committed through the API.
+
+The Store step is non-blocking: if it fails, the release stays published and **Publish to Microsoft Store** retries it (`gh workflow run store-publish.yml -f tag=vX.Y.Z`). That workflow also runs when a person publishes a release; releases created by the workflows themselves do not trigger it, so nothing is submitted twice. Inputs of both workflows: `update_listing` (default on; unchecked, only the package is sent with `msstore publish` and the listing stays as it is) and `replace_pending` (lets the run delete a pending draft that the pipeline did not create; a submission already in certification is never deleted). The repository variable `STORE_UPDATE_LISTING=false` switches every run to package only.
+
+Secrets: `MICROSOFT_STORE_TENANT_ID`, `MICROSOFT_STORE_CLIENT_ID`, `MICROSOFT_STORE_CLIENT_SECRET` (an Entra app with the **Manager** role in Partner Center).
+
+Check the listing offline (limits, image sizes, payload, zip; no network):
+
+```bash
+node scripts/store/store-submit.js --dry-run [--msix file.msix] [--release-notes notes.md] [--out dir]
 ```
 
 ### Branching & commit conventions
