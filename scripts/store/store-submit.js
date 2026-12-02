@@ -23,7 +23,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import * as L from './listing.js';
 import { buildZip } from './zip.js';
 
@@ -303,7 +303,23 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+// Run main() only when this file is the command (tests import it). Compare real paths,
+// case-insensitively on Windows: a mismatch would end the CI step "successfully"
+// without submitting anything.
+function isCommand(argv1) {
+  if (!argv1) return false;
+  const real = (p) => {
+    const r = fs.realpathSync(p);
+    return process.platform === 'win32' ? r.toLowerCase() : r;
+  };
+  try {
+    return real(path.resolve(argv1)) === real(SCRIPT);
+  } catch {
+    return false;
+  }
+}
+
+if (isCommand(process.argv[1])) {
   main().then((code) => { process.exitCode = code; });
 }
 

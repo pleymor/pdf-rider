@@ -4,6 +4,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -191,14 +192,48 @@ test('submit: invalid listings never reach the Store', async () => {
   for (const rel of ['store/listing', 'src-tauri/AppxManifest.xml']) {
     fs.cpSync(path.join(ROOT, rel), path.join(repo, rel), { recursive: true });
   }
-  const listing = path.join(repo, 'store/listing/de-de/listing.json');
-  const bad = JSON.parse(fs.readFileSync(listing, 'utf8'));
-  bad.features = [...bad.features, 'x'.repeat(130)];
-  fs.writeFileSync(listing, JSON.stringify(bad));
-  const client = fakeClient();
-  const r = await run(client, {}, repo);
-  assert.match(r.error.message, /listing validation failed/);
-  assert.deepEqual(client.calls, []);
+  try {
+    const listing = path.join(repo, 'store/listing/de-de/listing.json');
+    const bad = JSON.parse(fs.readFileSync(listing, 'utf8'));
+    bad.features = [...bad.features, 'x'.repeat(130)];
+    fs.writeFileSync(listing, JSON.stringify(bad));
+    const client = fakeClient();
+    const r = await run(client, {}, repo);
+    assert.match(r.error.message, /listing validation failed/);
+    assert.ok(r.logs.some((l) => /de-de: feature 19 is 130 characters/.test(l)), r.logs.join('\n'));
+    assert.deepEqual(client.calls, []);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true }); // the copy holds every media file
+  }
+});
+
+// Run as a command (as CI does): main() must run, or the step would pass without
+// submitting anything. --help and a bad option need no network.
+test('command line: the script runs main() when started with node', () => {
+  const script = path.join(ROOT, 'scripts/store/store-submit.js');
+  const help = spawnSync(process.execPath, [script, '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /Submit PDF Rider to the Microsoft Store/);
+  const bad = spawnSync(process.execPath, [script, '--bogus'], { encoding: 'utf8' });
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /unknown option --bogus/);
+  // started from another directory, through a relative path, as the store-publish job does
+  const rel = spawnSync(process.execPath, [path.relative(path.dirname(ROOT), script), '--help'], { cwd: path.dirname(ROOT), encoding: 'utf8' });
+  assert.equal(rel.status, 0, rel.stderr);
+  assert.match(rel.stdout, /Submit PDF Rider/);
+  // through a symbolic link to the scripts folder (Node then reports the real path in
+  // import.meta.url, not the one on the command line)
+  if (process.platform !== 'win32') {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'link-'));
+    try {
+      fs.symlinkSync(path.dirname(script), path.join(dir, 'store'));
+      const linked = spawnSync(process.execPath, [path.join(dir, 'store/store-submit.js'), '--help'], { encoding: 'utf8' });
+      assert.equal(linked.status, 0, linked.stderr);
+      assert.match(linked.stdout, /Submit PDF Rider/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
 });
 
 test('poll: past the commit, a slow Store is not a failure', async () => {
