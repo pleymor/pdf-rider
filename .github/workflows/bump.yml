@@ -12,6 +12,14 @@ on:
           - patch
           - minor
           - major
+      update_listing:
+        description: 'Also update the Store listing from store/listing/ (unchecked: package only)'
+        type: boolean
+        default: true
+      replace_pending:
+        description: 'Delete a pending draft submission that this pipeline did not create (never one in certification)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -125,7 +133,56 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Store listing (default) or package only: input update_listing, and the repository
+      # variable STORE_UPDATE_LISTING=false as a global switch to package only.
+      - name: Choose the submission path
+        id: path
+        shell: bash
+        env:
+          INPUT_UPDATE_LISTING: ${{ inputs.update_listing }}
+          STORE_UPDATE_LISTING: ${{ vars.STORE_UPDATE_LISTING }}
+        run: |
+          LISTING=true
+          if [ "$STORE_UPDATE_LISTING" = "false" ] || [ "$INPUT_UPDATE_LISTING" = "false" ]; then
+            LISTING=false
+          fi
+          echo "listing=$LISTING" >> "$GITHUB_OUTPUT"
+          echo "Update the Store listing: $LISTING"
+
+      # "What's new" comes from the release notes; without them it stays as it is.
+      - name: Release notes
+        if: steps.path.outputs.listing == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" --repo "${{ github.repository }}" --json body --jq .body > release-notes.md; then
+            echo "::warning::Could not read the release notes of $TAG: the Store keeps the current What's new."
+            : > release-notes.md
+          fi
+
+      # Non-blocking, as below: the GitHub release is already out; a failed submission
+      # is retried with the "Publish to Microsoft Store" workflow.
+      - name: Submit package and listing to Microsoft Store
+        if: steps.path.outputs.listing == 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          MICROSOFT_STORE_TENANT_ID: ${{ secrets.MICROSOFT_STORE_TENANT_ID }}
+          MICROSOFT_STORE_CLIENT_ID: ${{ secrets.MICROSOFT_STORE_CLIENT_ID }}
+          MICROSOFT_STORE_CLIENT_SECRET: ${{ secrets.MICROSOFT_STORE_CLIENT_SECRET }}
+          STORE_APP_ID: 9NJD0V2MC740
+          REPLACE_PENDING: ${{ inputs.replace_pending }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          ARGS=(--msix "pdf-rider-${VERSION}-win-x64.msix" --tag "$TAG" --release-notes release-notes.md)
+          if [ "$REPLACE_PENDING" = "true" ]; then ARGS+=(--replace-pending); fi
+          node scripts/store/store-submit.js "${ARGS[@]}"
+
       - name: Install Microsoft Store Developer CLI
+        if: steps.path.outputs.listing != 'true'
         shell: pwsh
         run: |
           $release = Invoke-RestMethod "https://api.github.com/repos/microsoft/msstore-cli/releases/latest"
@@ -134,7 +191,8 @@ jobs:
           Expand-Archive msstore.zip -DestinationPath "$env:LOCALAPPDATA\msstore-cli"
           echo "$env:LOCALAPPDATA\msstore-cli" >> $env:GITHUB_PATH
 
-      - name: Configure and submit to Microsoft Store
+      - name: Configure and submit package to Microsoft Store (package only)
+        if: steps.path.outputs.listing != 'true'
         continue-on-error: true
         shell: pwsh
         env:

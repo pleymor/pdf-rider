@@ -24,9 +24,30 @@
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
+  <!-- One per interface language (src/i18n.ts): the Store lists these as the
+       supported languages and expects a listing for each (store/listing/<lang>/,
+       store/listing/store.json "languages"). en-us first: the default. -->
   <Resources>
     <Resource Language="en-us" />
     <Resource Language="fr-fr" />
+    <Resource Language="zh-cn" />
+    <Resource Language="hi-in" />
+    <Resource Language="es-es" />
+    <Resource Language="ar-sa" />
+    <Resource Language="bn-bd" />
+    <Resource Language="ru-ru" />
+    <Resource Language="pt-pt" />
+    <Resource Language="ur-pk" />
+    <Resource Language="id-id" />
+    <Resource Language="de-de" />
+    <Resource Language="ja-jp" />
+    <Resource Language="sw-ke" />
+    <Resource Language="mr-in" />
+    <Resource Language="te-in" />
+    <Resource Language="tr-tr" />
+    <Resource Language="ta-in" />
+    <Resource Language="vi-vn" />
+    <Resource Language="ko-kr" />
   </Resources>
 
   <Applications>

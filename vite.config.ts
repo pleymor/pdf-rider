@@ -3,7 +3,8 @@ import { resolve } from "path";
 
 export default defineConfig({
   test: {
-    include: ["src/__tests__/**/*.test.ts"],
+    // scripts/store: the Microsoft Store submission (Node, plain JS, run by CI)
+    include: ["src/__tests__/**/*.test.ts", "scripts/**/__tests__/*.test.js"],
     environment: "node",
   },
   build: {

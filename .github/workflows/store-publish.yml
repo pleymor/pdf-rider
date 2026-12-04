@@ -1,5 +1,17 @@
 name: Publish to Microsoft Store
 
+# Submits the MSIX attached to a GitHub release. Runs on its own when a release is
+# published by a person (or a PAT); run it by hand with a tag to retry a submission
+# that failed in Bump & Release.
+#
+# Two paths:
+# - listing (default): scripts/store/store-submit.js sends the package AND the Store
+#   listing of every language from store/listing/ (texts, screenshots, logos, super
+#   hero art, trailers, certification notes; "What's new" from the release notes),
+#   commits and polls until certification.
+# - package only (input update_listing unchecked, or repository variable
+#   STORE_UPDATE_LISTING=false): msstore publish, the listing stays as it is.
+
 on:
   release:
     types: [published]
@@ -8,9 +20,22 @@ on:
       tag:
         description: 'Release tag (e.g. v0.2.4)'
         required: true
+      update_listing:
+        description: 'Also update the Store listing from store/listing/ (unchecked: package only)'
+        type: boolean
+        default: true
+      replace_pending:
+        description: 'Delete a pending draft submission that this pipeline did not create (never one in certification)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+# The Store accepts one pending submission per app: never run two at once.
+concurrency:
+  group: store-publish
+  cancel-in-progress: false
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -23,15 +48,36 @@ jobs:
       - name: Determine version
         id: version
         shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
+            TAG="$INPUT_TAG"
           else
-            TAG="${{ github.event.release.tag_name }}"
+            TAG="$RELEASE_TAG"
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$TAG' is not vX.Y.Z"
+            exit 1
           fi
           VERSION="${TAG#v}"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Choose the submission path
+        id: path
+        shell: bash
+        env:
+          INPUT_UPDATE_LISTING: ${{ inputs.update_listing }}
+          STORE_UPDATE_LISTING: ${{ vars.STORE_UPDATE_LISTING }}
+        run: |
+          LISTING=true
+          if [ "$STORE_UPDATE_LISTING" = "false" ] || [ "$INPUT_UPDATE_LISTING" = "false" ]; then
+            LISTING=false
+          fi
+          echo "listing=$LISTING" >> "$GITHUB_OUTPUT"
+          echo "Update the Store listing: $LISTING"
 
       - name: Download MSIX from release
         shell: bash
@@ -45,7 +91,51 @@ jobs:
             --pattern "pdf-rider-${VERSION}-win-x64.msix" \
             --dir .
 
+      # The listing path needs scripts/store/ and store/listing/: the published tag on a
+      # release event, the branch the workflow runs from on a manual run.
+      - name: Checkout
+        if: steps.path.outputs.listing == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      # "What's new" comes from the release notes; without them it stays as it is.
+      - name: Release notes
+        if: steps.path.outputs.listing == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" --repo "${{ github.repository }}" --json body --jq .body > release-notes.md; then
+            echo "::warning::Could not read the release notes of $TAG: the Store keeps the current What's new."
+            : > release-notes.md
+          fi
+
+      - name: Setup Node.js
+        if: steps.path.outputs.listing == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Submit package and listing to Microsoft Store
+        if: steps.path.outputs.listing == 'true'
+        shell: bash
+        env:
+          MICROSOFT_STORE_TENANT_ID: ${{ secrets.MICROSOFT_STORE_TENANT_ID }}
+          MICROSOFT_STORE_CLIENT_ID: ${{ secrets.MICROSOFT_STORE_CLIENT_ID }}
+          MICROSOFT_STORE_CLIENT_SECRET: ${{ secrets.MICROSOFT_STORE_CLIENT_SECRET }}
+          STORE_APP_ID: 9NJD0V2MC740
+          REPLACE_PENDING: ${{ inputs.replace_pending }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          ARGS=(--msix "pdf-rider-${VERSION}-win-x64.msix" --tag "$TAG" --release-notes release-notes.md)
+          if [ "$REPLACE_PENDING" = "true" ]; then ARGS+=(--replace-pending); fi
+          node repo/scripts/store/store-submit.js "${ARGS[@]}"
+
       - name: Install Microsoft Store Developer CLI
+        if: steps.path.outputs.listing != 'true'
         shell: pwsh
         run: |
           $release = Invoke-RestMethod "https://api.github.com/repos/microsoft/msstore-cli/releases/latest"
@@ -54,7 +144,8 @@ jobs:
           Expand-Archive msstore.zip -DestinationPath "$env:LOCALAPPDATA\msstore-cli"
           echo "$env:LOCALAPPDATA\msstore-cli" >> $env:GITHUB_PATH
 
-      - name: Configure and submit to Microsoft Store
+      - name: Configure and submit package to Microsoft Store (package only)
+        if: steps.path.outputs.listing != 'true'
         shell: pwsh
         env:
           MICROSOFT_STORE_TENANT_ID: ${{ secrets.MICROSOFT_STORE_TENANT_ID }}
